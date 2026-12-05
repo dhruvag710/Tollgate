@@ -583,9 +583,7 @@ def test_upstream_drop_mid_stream_ends_with_error_event(tmp_path: Path) -> None:
         run_server(create_mock_app(env={})) as mock_url,
         gateway_server(tmp_path, mock_url) as (url, ledger),
     ):
-        client = openai.OpenAI(
-            base_url=f"{url}/v1", api_key=TEST_KEY, max_retries=0, timeout=60.0
-        )
+        client = openai.OpenAI(base_url=f"{url}/v1", api_key=TEST_KEY, max_retries=0, timeout=60.0)
         stream = client.chat.completions.create(
             model=MODEL,
             messages=MESSAGES,
