@@ -43,7 +43,7 @@ def test_sync_sdk_with_only_base_url_changed(tmp_path: Path) -> None:
     with run_server(create_mock_app(env={})) as mock_url:
         config = write_providers(tmp_path, f"{mock_url}/v1")
         with run_server(create_app(Settings(providers_config=config))) as gw_url:
-            client = openai.OpenAI(base_url=f"{gw_url}/v1", api_key=TEST_KEY, timeout=HTTP_TIMEOUT)
+            client = openai.OpenAI(base_url=f"{gw_url}/v1", api_key=TEST_KEY, timeout=60.0)
             resp = client.chat.completions.create(model="gpt-4o-mini", messages=MESSAGES)
             models = client.models.list()
 

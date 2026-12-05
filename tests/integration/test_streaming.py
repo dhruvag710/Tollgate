@@ -452,7 +452,7 @@ def test_sync_sdk_streams_over_sockets(tmp_path: Path) -> None:
         run_server(create_mock_app(env={})) as mock_url,
         gateway_server(tmp_path, mock_url) as (url, ledger),
     ):
-        client = openai.OpenAI(base_url=f"{url}/v1", api_key=TEST_KEY, timeout=HTTP_TIMEOUT)
+        client = openai.OpenAI(base_url=f"{url}/v1", api_key=TEST_KEY, timeout=60.0)
         stream = client.chat.completions.create(
             model=MODEL, messages=MESSAGES, stream=True, extra_headers={"X-Mock-Output-Tokens": "6"}
         )
@@ -584,7 +584,7 @@ def test_upstream_drop_mid_stream_ends_with_error_event(tmp_path: Path) -> None:
         gateway_server(tmp_path, mock_url) as (url, ledger),
     ):
         client = openai.OpenAI(
-            base_url=f"{url}/v1", api_key=TEST_KEY, max_retries=0, timeout=HTTP_TIMEOUT
+            base_url=f"{url}/v1", api_key=TEST_KEY, max_retries=0, timeout=60.0
         )
         stream = client.chat.completions.create(
             model=MODEL,
