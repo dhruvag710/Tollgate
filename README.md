@@ -155,6 +155,17 @@ curl -s localhost:8000/v1/chat/completions \
   -d '{"model": "gpt-4o-mini", "messages": [{"role": "user", "content": "hi"}]}'
 ```
 
+On Windows (PowerShell):
+
+```powershell
+docker compose up --build -d
+# Create a tenant and its first API key. The key is printed once; only its hash is stored.
+docker compose exec gateway python scripts/create_tenant.py --name demo
+$env:TOLLGATE_KEY = "tg_live_..."   # the api_key printed above
+pip install openai
+python -c "import os; from openai import OpenAI; c=OpenAI(base_url='http://localhost:8000/v1', api_key=os.environ['TOLLGATE_KEY']); print(c.chat.completions.create(model='gpt-4o-mini', messages=[{'role':'user','content':'hi'}]).choices[0].message.content)"
+```
+
 The default stack routes every model to the mock providers (`gpt-4o-mini` fails over from
 `mock_provider` to `mock_provider_secondary`), so no provider keys are needed,
 and runs with `DEV_MODE=true` and development-only `KEY_PEPPER` and `ADMIN_TOKEN`
