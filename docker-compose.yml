@@ -17,6 +17,7 @@ services:
       # warns at startup). Anywhere else: real secrets in .env, and DEV_MODE=false.
       KEY_PEPPER: ${KEY_PEPPER:-dev-only-pepper-change-me}
       ADMIN_TOKEN: ${ADMIN_TOKEN:-dev-only-admin-token}
+      SESSION_SECRET: ${SESSION_SECRET:-dev-only-session-secret}
       DEV_MODE: ${DEV_MODE:-true}
     depends_on:
       migrate:

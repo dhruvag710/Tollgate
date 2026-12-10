@@ -14,9 +14,10 @@ import anyio
 import httpx
 from fastapi import FastAPI
 from sqlalchemy.exc import SQLAlchemyError
+from starlette.middleware.sessions import SessionMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from tollgate.api import health
+from tollgate.api import auth, health
 from tollgate.api.admin import keys as admin_keys
 from tollgate.api.admin import providers as admin_providers
 from tollgate.api.admin import tenants as admin_tenants
@@ -52,6 +53,10 @@ USAGE_RECORD_TIMEOUT_S = 2.0
 # hostname, so its first requests have addresses to connect to.
 PROVIDER_LOOKUP_WAIT_S = 2.0
 CHAT_PATH = "/v1/chat/completions"
+# Dashboard sessions (api/auth.py) last this long from the last request that
+# carried them.
+SESSION_MAX_AGE_S = 8 * 3600
+SESSION_COOKIE = "tollgate_session"
 
 
 class RequestIDMiddleware:
@@ -94,6 +99,38 @@ class RequestIDMiddleware:
                 self._metrics.observe_request(
                     observation, started_at, time.perf_counter(), timings.upstream_seconds()
                 )
+
+
+class OffTheAPIPath:
+    """Runs `middleware` for every request except the OpenAI-compatible API's
+    (/v1/...), which is authenticated by API key and never has a session: the
+    chat path keeps its middleware stack, and its overhead, as it was."""
+
+    def __init__(self, app: ASGIApp, middleware: ASGIApp) -> None:
+        self.app = app
+        self.middleware = middleware
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and not scope["path"].startswith("/v1/"):
+            await self.middleware(scope, receive, send)
+        else:
+            await self.app(scope, receive, send)
+
+
+def session_middleware(app: ASGIApp, *, secret: str, https_only: bool) -> ASGIApp:
+    """Dashboard sessions: a signed cookie, HttpOnly, SameSite=Lax, holding only
+    the user's id (auth/users.py)."""
+    return OffTheAPIPath(
+        app,
+        SessionMiddleware(
+            app,
+            secret_key=secret,
+            session_cookie=SESSION_COOKIE,
+            max_age=SESSION_MAX_AGE_S,
+            same_site="lax",
+            https_only=https_only,
+        ),
+    )
 
 
 SEMANTIC_SETTINGS = (
@@ -213,7 +250,7 @@ def create_app(
         )
     if settings.uses_development_secrets:
         log.warning(
-            "DEV_MODE: running with the development KEY_PEPPER/ADMIN_TOKEN. "
+            "DEV_MODE: running with the development KEY_PEPPER/ADMIN_TOKEN/SESSION_SECRET. "
             "Anyone can read these; never use them outside local development."
         )
     providers_file = load_providers_file(settings.providers_config)
@@ -315,9 +352,16 @@ def create_app(
     app.state.metrics = metrics
     install_error_handlers(app)
     # The last added runs outermost: UnhandledErrorMiddleware needs the request id.
+    if settings.session_secret is not None:  # otherwise login is disabled
+        app.add_middleware(
+            session_middleware,
+            secret=settings.session_secret.get_secret_value(),
+            https_only=not settings.dev_mode,
+        )
     app.add_middleware(UnhandledErrorMiddleware)
     app.add_middleware(RequestIDMiddleware, metrics=metrics)
     app.include_router(health.router)
+    app.include_router(auth.router)
     app.include_router(models.router)
     app.include_router(chat.router)
     app.include_router(admin_tenants.router)

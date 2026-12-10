@@ -168,8 +168,8 @@ python -c "import os; from openai import OpenAI; c=OpenAI(base_url='http://local
 
 The default stack routes every model to the mock providers (`gpt-4o-mini` fails over from
 `mock_provider` to `mock_provider_secondary`), so no provider keys are needed,
-and runs with `DEV_MODE=true` and development-only `KEY_PEPPER` and `ADMIN_TOKEN`
-values (the gateway warns about this at startup). Without `DEV_MODE` it refuses to start
+and runs with `DEV_MODE=true` and development-only `KEY_PEPPER`, `ADMIN_TOKEN` and
+`SESSION_SECRET` values (the gateway warns about this at startup). Without `DEV_MODE` it refuses to start
 with those values. Anywhere but your own machine, copy `.env.example` to `.env`, set real
 secrets there and `DEV_MODE=false`.
 
@@ -201,6 +201,34 @@ its month-to-date spend (UTC) is below it, and refused with an OpenAI-shaped 402
 (`budget_exceeded`) once it isn't. Requests already in flight when the budget is crossed
 still finish, so spend can overshoot by their cost. Raising the budget takes effect at
 once.
+
+## Users and roles
+
+Groundwork for a web dashboard: people log in with an email and password, as an
+`admin` (the whole gateway) or a `developer` (one tenant). Create the first admin with
+the script, which asks for the password (at least 8 characters; only its argon2 hash is
+stored):
+
+```sh
+docker compose exec gateway python scripts/create_user.py --email you@example.com --role admin
+# A developer belongs to one tenant:
+docker compose exec gateway python scripts/create_user.py --email dev@example.com \
+  --role developer --tenant-id <tenant_id>
+```
+
+`POST /auth/login` with `{"email": ..., "password": ...}` sets a session cookie
+(`tollgate_session`: signed with `SESSION_SECRET`, HttpOnly, SameSite=Lax, Secure unless
+`DEV_MODE`, valid for 8 hours from the last request). `GET /auth/me` returns the user and
+`POST /auth/logout` ends the session. A wrong email, a wrong password and a deactivated
+user all get the same 401 (`invalid_credentials`). A logged-in admin can use `/admin/*`
+with the cookie alone, instead of the `ADMIN_TOKEN` bearer token, which still works; a
+developer gets 403 (`forbidden`). Without `SESSION_SECRET`, login is disabled.
+
+```sh
+curl -c jar -H 'Content-Type: application/json' localhost:8000/auth/login \
+  -d '{"email": "you@example.com", "password": "..."}'
+curl -b jar localhost:8000/auth/me
+```
 
 ## Observability
 

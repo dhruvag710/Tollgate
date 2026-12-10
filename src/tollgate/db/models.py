@@ -69,6 +69,42 @@ class ApiKey(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+def _one_of(column: str, values: tuple[str, ...]) -> str:
+    return f"{column} IN ({', '.join(repr(v) for v in values)})"
+
+
+# What a dashboard user may be: an admin of the whole gateway, or a developer
+# of one tenant.
+USER_ROLES = ("admin", "developer")
+
+
+class User(Base):
+    """A dashboard user. An admin belongs to no tenant; a developer to exactly one."""
+
+    __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint(_one_of("role", USER_ROLES), name="role"),
+        CheckConstraint(
+            "(role = 'admin' AND tenant_id IS NULL) "
+            "OR (role = 'developer' AND tenant_id IS NOT NULL)",
+            name="role_tenant",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    email: Mapped[str] = mapped_column(Text, unique=True)  # stored lowercased
+    password_hash: Mapped[str] = mapped_column(Text)  # argon2id (auth/passwords.py)
+    role: Mapped[str] = mapped_column(Text)
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), index=True
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 # Every outcome a usage event can record (usage.ledger.UsageStatus).
 USAGE_STATUSES = (
     "success",
@@ -80,10 +116,6 @@ USAGE_STATUSES = (
     "budget_exceeded",
 )
 CACHE_STATUSES = ("HIT", "MISS", "BYPASS")
-
-
-def _one_of(column: str, values: tuple[str, ...]) -> str:
-    return f"{column} IN ({', '.join(repr(v) for v in values)})"
 
 
 class UsageEventRow(Base):

@@ -71,6 +71,7 @@ def test_migrations_round_trip_and_match_the_models() -> None:
             "api_keys",
             "usage_events",
             "cache_entries",
+            "users",
         }
         assert diff == []  # the migrated schema is exactly the models'
     finally:
