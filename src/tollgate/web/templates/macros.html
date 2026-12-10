@@ -41,8 +41,8 @@
 {% macro model_table(groups) %}
 {% if groups %}
 <div class="overflow-auto">
-<table class="striped compact">
-  <thead><tr><th>Model</th><th class="num">Requests</th><th class="num">Errors</th><th class="num">Tokens</th><th class="num">Cost</th><th class="num">Cache hits</th><th class="num">p50 latency</th></tr></thead>
+<table class="striped compact dense">
+  <thead><tr><th>Model</th><th class="num">Requests</th><th class="num">Errors</th><th class="num">Tokens</th><th class="num">Cost</th><th class="num" title="Share of requests answered from the cache">Cache hits</th><th class="num" title="Median latency, in milliseconds">p50 ms</th></tr></thead>
   <tbody>
   {% for g in groups %}
   <tr>
@@ -52,7 +52,7 @@
     <td class="num">{{ g.total_tokens|number }}</td>
     <td class="num">{{ g.cost_usd|usd }}</td>
     <td class="num">{{ g.cache_hit_rate|percent }}</td>
-    <td class="num">{% if g.p50_latency_ms is not none %}{{ '%.0f'|format(g.p50_latency_ms) }} ms{% else %}—{% endif %}</td>
+    <td class="num">{% if g.p50_latency_ms is not none %}{{ '%.0f'|format(g.p50_latency_ms) }}{% else %}—{% endif %}</td>
   </tr>
   {% endfor %}
   </tbody>

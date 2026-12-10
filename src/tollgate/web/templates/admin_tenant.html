@@ -27,14 +27,12 @@
   {{ m.chart(daily_chart) }}
 </article>
 
-<div class="grid-2">
-  <article>
-    <header><strong>By model</strong> <small class="muted">last 30 days</small></header>
-    {{ m.model_table(by_model) }}
-  </article>
-  <article>
-    <header><strong>By key</strong> <small class="muted">last 30 days</small></header>
-    {{ m.key_usage_table(by_key) }}
-  </article>
-</div>
+<article>
+  <header><strong>By model</strong> <small class="muted">last 30 days</small></header>
+  {{ m.model_table(by_model) }}
+</article>
+<article>
+  <header><strong>By key</strong> <small class="muted">last 30 days</small></header>
+  {{ m.key_usage_table(by_key) }}
+</article>
 {% endblock %}

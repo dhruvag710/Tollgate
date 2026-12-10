@@ -584,7 +584,7 @@ B3's result (BENCHMARKS.md): with Phase 2.1's background name lookups, no reques
 
 - Never log raw API keys, provider keys, or prompts. There is no `LOG_PROMPTS` switch to turn prompt logging on: CLAUDE.md forbids logging them at all. A test drives every request path at DEBUG with canary prompts and keys and checks none reaches the logs
 - Provider API keys come only from env, never from the DB or config files
-- Admin endpoints require a separate admin token
+- Admin endpoints require either the separate admin token (`Authorization: Bearer $ADMIN_TOKEN`) or a logged-in admin's session cookie; a session request that changes anything must also carry the session's CSRF token (`X-CSRF-Token` header or `csrf_token` form field). A developer's session gets 403
 - Rate limiting and auth fail **closed** if Redis is down (503), not open
 - Request body size limit (e.g. 1 MB)
 - Upstream timeouts: connect 1.1 s, first byte configurable, total configurable

@@ -46,6 +46,9 @@ progress.danger::-moz-progress-bar { background: #dc2626; }
 .chart { position: relative; width: 100%; }
 
 table.compact th, table.compact td { padding: 0.45rem 0.6rem; }
+/* Many numeric columns: smaller and tighter, so they fit their card. */
+table.dense { font-size: 0.875rem; }
+table.dense th, table.dense td { padding: 0.4rem 0.45rem; white-space: nowrap; }
 th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
 td.spend { min-width: 9rem; }
 td.actions { white-space: nowrap; }

@@ -5,14 +5,12 @@
     {{ m.usage_tiles(month) }}
   </div>
 
-  <div class="grid-2">
-    <article>
-      <header><strong>Requests and cost per day</strong> <small class="muted">last 30 days, UTC</small></header>
-      {{ m.chart(daily_chart, 240) }}
-    </article>
-    <article>
-      <header><strong>By model</strong> <small class="muted">last 30 days</small></header>
-      {{ m.model_table(by_model) }}
-    </article>
-  </div>
+  <article>
+    <header><strong>Requests and cost per day</strong> <small class="muted">last 30 days, UTC</small></header>
+    {{ m.chart(daily_chart, 240) }}
+  </article>
+  <article>
+    <header><strong>By model</strong> <small class="muted">last 30 days</small></header>
+    {{ m.model_table(by_model) }}
+  </article>
 </section>
