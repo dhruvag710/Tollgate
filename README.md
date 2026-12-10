@@ -230,6 +230,24 @@ curl -c jar -H 'Content-Type: application/json' localhost:8000/auth/login \
 curl -b jar localhost:8000/auth/me
 ```
 
+The dashboard's JSON APIs. "admin" means a logged-in admin or the `ADMIN_TOKEN`;
+"developer" means a logged-in developer, and only for their own tenant.
+
+| Method | Path | Role |
+|---|---|---|
+| GET | `/admin/tenants`, `/admin/tenants/{id}` (spend this month, keys, developers) | admin |
+| GET | `/admin/tenants/{id}/keys?include_revoked=` | admin |
+| GET | `/admin/tenants/{id}/usage?from=&to=&group_by=day\|model\|key` | admin |
+| GET | `/admin/usage?from=&to=&group_by=day\|tenant\|model` | admin |
+| POST, GET | `/admin/users` (`?tenant_id=`) | admin |
+| PATCH | `/admin/users/{id}` (`is_active`, `password`) | admin |
+| GET | `/me/tenant`, `/me/keys`, `/me/usage?from=&to=&group_by=day\|model\|key` | developer |
+| POST, DELETE | `/me/keys`, `/me/keys/{id}` (at most 10 active keys) | developer |
+
+Usage ranges are UTC, `from` inclusive and `to` exclusive, by default the last 30 days,
+at most 92. Reports and month-to-date spend come from the ledger, so they can trail
+requests by up to `LEDGER_FLUSH_INTERVAL_S`.
+
 ## Observability
 
 Each gateway process serves Prometheus metrics at `/metrics`:

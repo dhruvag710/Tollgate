@@ -17,10 +17,12 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from tollgate.api import auth, health
+from tollgate.api import auth, health, me
 from tollgate.api.admin import keys as admin_keys
 from tollgate.api.admin import providers as admin_providers
 from tollgate.api.admin import tenants as admin_tenants
+from tollgate.api.admin import usage as admin_usage
+from tollgate.api.admin import users as admin_users
 from tollgate.api.v1 import chat, models
 from tollgate.auth.cache import KeyCache
 from tollgate.cache.embedder import Embedder, SentenceTransformerEmbedder
@@ -367,4 +369,7 @@ def create_app(
     app.include_router(admin_tenants.router)
     app.include_router(admin_keys.router)
     app.include_router(admin_providers.router)
+    app.include_router(admin_usage.router)
+    app.include_router(admin_users.router)
+    app.include_router(me.router)
     return app

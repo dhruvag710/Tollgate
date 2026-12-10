@@ -16,6 +16,7 @@ from tollgate.db import tenants
 from tollgate.deps import get_key_cache, get_router, get_sessions
 from tollgate.errors import TollgateError
 from tollgate.routing.router import Router
+from tollgate.usage import report
 
 router = admin_router()
 
@@ -67,6 +68,63 @@ class TenantOut(BaseModel):
     allowed_models: list[str] | None
     cache_enabled: bool
     created_at: datetime
+
+
+class TenantSummaryOut(TenantOut):
+    """A tenant with what it has spent this UTC month, from the ledger: it can
+    lag the budget check by up to LEDGER_FLUSH_INTERVAL_S (usage/report.py)."""
+
+    month_to_date_spend_usd: Decimal
+    budget_remaining_usd: Decimal | None  # None: unlimited
+    active_key_count: int
+    developer_count: int
+
+
+def budget_remaining(budget: Decimal | None, spent: Decimal) -> Decimal | None:
+    return None if budget is None else max(budget - spent, Decimal(0))
+
+
+async def summaries(
+    session: AsyncSession, tenant_id: uuid.UUID | None = None
+) -> list[TenantSummaryOut]:
+    """Every tenant (or the one) with its spend and counts: two queries."""
+    found = await tenants.tenant_summaries(session, tenant_id)
+    spends = await report.month_to_date_spends(session, [s.tenant.id for s in found])
+    out = []
+    for s in found:
+        spent = spends.get(s.tenant.id, Decimal(0))
+        out.append(
+            TenantSummaryOut.model_validate(
+                {
+                    **TenantOut.model_validate(s.tenant).model_dump(),
+                    "month_to_date_spend_usd": spent,
+                    "budget_remaining_usd": budget_remaining(s.tenant.monthly_budget_usd, spent),
+                    "active_key_count": s.active_key_count,
+                    "developer_count": s.developer_count,
+                }
+            )
+        )
+    return out
+
+
+@router.get("/tenants")
+async def list_tenants(
+    sessions: Annotated[async_sessionmaker[AsyncSession], Depends(get_sessions)],
+) -> list[TenantSummaryOut]:
+    async with sessions() as session:
+        return await summaries(session)
+
+
+@router.get("/tenants/{tenant_id}")
+async def get_tenant(
+    tenant_id: uuid.UUID,
+    sessions: Annotated[async_sessionmaker[AsyncSession], Depends(get_sessions)],
+) -> TenantSummaryOut:
+    async with sessions() as session:
+        found = await summaries(session, tenant_id)
+    if not found:
+        raise not_found("tenant", "tenant_not_found")
+    return found[0]
 
 
 def _check_models(models: list[str] | None, router_: Router) -> None:
