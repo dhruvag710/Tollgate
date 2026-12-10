@@ -173,6 +173,10 @@ and runs with `DEV_MODE=true` and development-only `KEY_PEPPER`, `ADMIN_TOKEN` a
 with those values. Anywhere but your own machine, copy `.env.example` to `.env`, set real
 secrets there and `DEV_MODE=false`.
 
+To deploy it on a server with HTTPS (Caddy) and real Gemini traffic, see
+[DEPLOY.md](DEPLOY.md): `docker-compose.prod.yml` publishes only Caddy's ports 80 and
+443, and `scripts/seed_demo.py` and `scripts/demo_failover.py` set up and drive a demo.
+
 **`KEY_PEPPER` is part of every stored key hash: changing it invalidates every API key
 ever issued.** Choose it once and keep it secret; rotating it means reissuing all keys.
 

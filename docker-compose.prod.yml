@@ -1,0 +1,131 @@
+# One small server (DEPLOY.md): HTTPS through Caddy, real secrets from .env,
+# Gemini plus the internal mocks (config/providers.demo.yaml).
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Only Caddy publishes ports (80 and 443); Postgres, Redis, the mocks and the
+# gateway are reachable only inside the compose network. Every secret must be
+# in .env (scripts/gen_env.sh writes one): `${VAR:?}` stops compose with an
+# error instead of starting with an empty or development value.
+#
+# Memory limits add up to about 1.4 GB (1.7 GB while the one-shot migrate
+# job runs), for a 2 GB instance (with swap, see
+# DEPLOY.md). The semantic cache stays off: its models alone need 2 GB a
+# replica (docker-compose.semantic.yml).
+name: tollgate-prod
+
+x-logging: &logging
+  # Bounded logs: a long-running box never fills its disk with them.
+  driver: json-file
+  options: {max-size: "10m", max-file: "3"}
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates and the ACME account: kept, so a restart doesn't ask
+      # Let's Encrypt again (it rate-limits).
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - gateway
+    deploy:
+      resources:
+        limits: {memory: 128m}
+    logging: *logging
+
+  gateway:
+    ports: !reset []
+    restart: unless-stopped
+    environment:
+      PROVIDERS_CONFIG: config/providers.demo.yaml
+      DATABASE_URL: postgresql+asyncpg://tollgate:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/tollgate
+      KEY_PEPPER: ${KEY_PEPPER:?set KEY_PEPPER in .env}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?set ADMIN_TOKEN in .env}
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?set GEMINI_API_KEY in .env}
+      # Secure session cookies, and no development secrets accepted.
+      DEV_MODE: "false"
+      # Caddy replaces X-Forwarded-For with the client's address (deploy/Caddyfile),
+      # so the login rate limit counts real client IPs, not Caddy's.
+      TRUST_PROXY_HEADERS: "true"
+      WEB_CONCURRENCY: "1"
+    deploy:
+      resources:
+        limits: {memory: 512m}
+    logging: *logging
+
+  mock_provider:
+    ports: !reset []
+    # A mock idles near 110 MB (its tokenizer tables): room for a load test.
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: {memory: 192m}
+    logging: *logging
+
+  mock_provider_secondary:
+    ports: !reset []
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: {memory: 192m}
+    logging: *logging
+
+  migrate:
+    environment:
+      DATABASE_URL: postgresql+asyncpg://tollgate:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/tollgate
+    # A one-shot job: it runs at every `up` and exits. Restarting it would
+    # just run the migrations again and again.
+    restart: "no"
+    deploy:
+      resources:
+        limits: {memory: 256m}
+    logging: *logging
+
+  postgres:
+    ports: !reset []
+    restart: unless-stopped
+    environment:
+      # Read only when the volume is first created: changing it later needs
+      # ALTER USER inside Postgres as well.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    # Sized for its 256 MB limit (the default shared_buffers is 128 MB).
+    command: ["postgres", "-c", "shared_buffers=64MB"]
+    deploy:
+      resources:
+        limits: {memory: 256m}
+    logging: *logging
+
+  redis:
+    ports: !reset []
+    restart: unless-stopped
+    # noeviction: Redis never drops a rate-limit, budget or breaker key to make
+    # room; at the limit, writes fail and the gateway fails closed (503)
+    # instead. 96 MB is far more than a demo's counters and cached answers
+    # need. No persistence: all of it is short-lived state.
+    command:
+      - redis-server
+      - --maxmemory
+      - 96mb
+      - --maxmemory-policy
+      - noeviction
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+    deploy:
+      resources:
+        limits: {memory: 128m}
+    logging: *logging
+
+volumes:
+  caddy_data:
+  caddy_config:

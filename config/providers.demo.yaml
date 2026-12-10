@@ -1,0 +1,52 @@
+# The demo deployment (docker-compose.prod.yml, DEPLOY.md): real traffic to
+# Google Gemini through its OpenAI-compatible endpoint, plus the two internal
+# mock providers for free load tests and a controllable failover.
+#
+# Tollgate sends the client's `model` upstream unchanged (models here have no
+# upstream-name mapping), so every model that can reach Gemini is named with a
+# Gemini model ID:
+#   gemini-3.8-flash  -> Gemini only: the real-traffic model.
+#   gemini-3.6-flash  -> mock first, then Gemini: the failover demo. With the
+#                        mock up it answers; `scripts/demo_failover.py down`
+#                        makes it fail, and the same request is served by Gemini
+#                        (X-Tollgate-Provider: gemini). A second Gemini Flash
+#                        model at the same price, because one model ID can only
+#                        have one list of routes.
+#   mock-fast         -> the two mocks only: free, for load tests.
+#
+# Prices are USD per 1M tokens, Google's paid-tier list prices (standard, not
+# batch; output includes thinking tokens) for gemini-3.8-flash and
+# gemini-3.6-flash, as published on 2026-12-10: $0.75 in / $3.75 out through
+# 2026-12-31, and $1.50 / $7.50 from 2027-01-01 (update these then). Google
+# bills the free tier $0; Tollgate meters every request at list price anyway,
+# so budgets and costs mean what they would on a paid key.
+providers:
+  - name: gemini
+    type: openai_compat
+    # Either form works: the provider strips a trailing slash before adding
+    # /chat/completions.
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai/
+    api_key_env: GEMINI_API_KEY
+    timeout_s: 60
+    connect_timeout_s: 2
+  - name: mock
+    type: openai_compat
+    base_url: http://mock_provider:8001/v1
+    # Opens after a handful of failed requests, so the failover demo shows the
+    # breaker without a load generator: 3 attempts within 30 s, half of them
+    # failed. After 15 s one probe decides whether it closes again.
+    breaker: {window_s: 30, min_requests: 3, failure_ratio: 0.5, cooldown_s: 15}
+  - name: mock-secondary
+    type: openai_compat
+    base_url: http://mock_provider_secondary:8001/v1
+
+models:
+  gemini-3.8-flash:
+    routes: [gemini]
+    price_per_1m: {input: 0.75, output: 3.75}
+  gemini-3.6-flash:
+    routes: [mock, gemini]
+    price_per_1m: {input: 0.75, output: 3.75}
+  mock-fast:
+    routes: [mock, mock-secondary]
+    price_per_1m: {input: 0.01, output: 0.02}
