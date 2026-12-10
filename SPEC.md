@@ -87,7 +87,7 @@ tollgate/
 │   ├── ratelimit/
 │   │   ├── lua/
 │   │   │   ├── token_bucket.lua
-│   │   │   ├── sliding_window.lua     # v2
+│   │   │   ├── sliding_window.lua     # v2, not built (Phase 2.5 not started)
 │   │   │   ├── tpm_reserve.lua
 │   │   │   └── tpm_reconcile.lua
 │   │   ├── limiter.py             # loads scripts (EVALSHA), exposes check()
@@ -112,7 +112,7 @@ tollgate/
 │   ├── usage/
 │   │   ├── pricing.py
 │   │   ├── ledger.py              # v1: batched background writer
-│   │   ├── stream_consumer.py     # v2: Redis Streams consumer
+│   │   ├── stream_consumer.py     # v2: Redis Streams consumer, not built (Phase 2.2 not started)
 │   │   └── budget.py
 │   ├── streaming/sse.py           # passthrough, usage capture, disconnect handling
 │   ├── db/
@@ -415,7 +415,8 @@ Prices are config values. Verify them against provider pricing pages before repo
 **Phase 2.2: Durable usage pipeline**
 - Replace the in-process queue with a Redis Stream (`XADD`) and a consumer group worker (`XREADGROUP` → batch insert → `XACK`)
 - Pending entries are reclaimed (`XAUTOCLAIM`) if a worker dies
-- ✅ Accept: kill the consumer mid-load-test, restart it, and the ledger still matches mock counters exactly (zero lost, zero duplicated)
+- **Status: not started.** Usage events currently use an in-process queue with batched inserts (Phase 1.6): up to ~0.5 s of events per replica can be lost on a hard crash; see [ARCHITECTURE.md](ARCHITECTURE.md#known-limitations-and-next-steps), known limitations.
+- Accept: kill the consumer mid-load-test, restart it, and the ledger still matches mock counters exactly (zero lost, zero duplicated)
 
 **Phase 2.3: Exact-match cache**
 - Cache key = hash of (tenant, model, full messages, temperature, max_tokens, tools), and of every other request parameter that can change the answer: the SHA-256 of the canonical request body without `stream`, `stream_options` and `user`, under the tenant's own Redis key (`tg:exact:{tenant_id}:{hash}`)
@@ -453,7 +454,8 @@ Prices are config values. Verify them against provider pricing pages before repo
 **Phase 2.5: Sliding window limiter (comparison)**
 - Implement `sliding_window.lua` (sorted-set log), selectable per tenant
 - Benchmark against token bucket: Redis memory per tenant, latency, burst behavior at window boundaries
-- ✅ Accept: comparison table in `BENCHMARKS.md`
+- **Status: not started.** Rate limits use the token bucket only (Phase 1.5); there is no sliding-window limiter and no comparison table yet.
+- Accept: comparison table in `BENCHMARKS.md`
 
 **v2 benchmarks:** B3, B4, B5.
 
@@ -502,7 +504,7 @@ Prices are config values. Verify them against provider pricing pages before repo
 - **X2** Primary recovers → breaker goes HALF_OPEN → CLOSED; traffic returns to primary
 - **X3** Provider drops connection mid-stream → client receives a terminating error event; no retry; usage records partial tokens
 - **X4** Redis restarted during load → gateway fails closed with 503 (not open), recovers without restart
-- **X5** Ledger consumer killed mid-run → zero lost / duplicated events after restart (v2)
+- **X5** Ledger consumer killed mid-run → zero lost / duplicated events after restart (v2; not built: needs Phase 2.2, not started)
 
 ### CI (`.github/workflows/ci.yml`)
 Lint (ruff), type check (mypy), unit + integration + concurrency tests, coverage report. Chaos and load tests run locally via `bench/run_all.sh`.
