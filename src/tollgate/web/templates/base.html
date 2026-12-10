@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{% block title %}Dashboard{% endblock %} · Tollgate</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/vendor/pico-2.1.1.min.css">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'>
+  <header class="topbar">
+    <nav class="container">
+      <ul>
+        <li><a href="/" class="brand"><img src="/static/favicon.svg" alt="" width="22" height="22"> Tollgate</a></li>
+        {% if user and user.role == "admin" %}
+        <li><a href="/dash/admin" {% if path == "/dash/admin" %}aria-current="page"{% endif %}>Overview</a></li>
+        <li><a href="/dash/admin/tenants" {% if path.startswith("/dash/admin/tenants") %}aria-current="page"{% endif %}>Tenants</a></li>
+        <li><a href="/dash/admin/users" {% if path == "/dash/admin/users" %}aria-current="page"{% endif %}>Users</a></li>
+        {% elif user %}
+        <li><a href="/dash/me" {% if path == "/dash/me" %}aria-current="page"{% endif %}>My tenant</a></li>
+        {% endif %}
+      </ul>
+      {% if user %}
+      <ul>
+        <li class="who"><span>{{ user.email }}</span> <span class="badge role-{{ user.role }}">{{ user.role }}</span></li>
+        <li>
+          <form method="post" action="/logout" class="logout">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="outline secondary">Log out</button>
+          </form>
+        </li>
+      </ul>
+      {% endif %}
+    </nav>
+  </header>
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="container muted small">Tollgate · OpenAI-compatible LLM gateway · all times UTC</footer>
+  <div id="toasts" aria-live="polite"></div>
+  <script src="/static/vendor/htmx-2.0.11.min.js"></script>
+  <script src="/static/vendor/chart-4.6.3.umd.min.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

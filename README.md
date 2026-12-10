@@ -1,43 +1,136 @@
 # Tollgate
 
-A self-hosted, OpenAI-compatible LLM gateway. Point your OpenAI SDK at Tollgate by
-changing only `base_url`. See [SPEC.md](SPEC.md) for the full design.
+Tollgate is a self-hosted, OpenAI-compatible LLM gateway. Point any OpenAI SDK at it by
+changing only `base_url`, and one set of provider keys can be shared safely across many
+tenants. Each tenant gets its own API keys, rate limits, monthly budget, allowed models
+and a metered usage ledger. Admins and developers manage it from a built-in web dashboard.
 
-**Status:** v1 (phases 1.1–1.7) is complete: passthrough for streaming and non-streaming
-chat completions, the mock provider, tenants with API keys, per-tenant rate limits, a
-usage ledger in Postgres with monthly budgets, Prometheus metrics and JSON logs, and a
-three-replica setup behind nginx. Benchmarks: [BENCHMARKS.md](BENCHMARKS.md). v2 adds
-provider failover with circuit breakers shared by every replica (Phase 2.1), an
-exact-match response cache (Phase 2.3), and a semantic cache (Phase 2.4), off by default:
-B5 measured it over its latency budget (see below).
+**Features**
 
-## Architecture
+- **OpenAI-compatible:** `/v1/chat/completions` (streamed or not) and `/v1/models`. Any
+  OpenAI SDK works unchanged.
+- **Multi-tenant API keys:** shown once, stored only as HMAC-SHA256 hashes, revocable
+  instantly on every replica.
+- **Rate limits:** requests and tokens per minute, per tenant. They are enforced
+  atomically in Redis, so they hold exactly across any number of replicas.
+- **Budgets:** monthly spend limits in USD, with a bounded overshoot.
+- **Usage metering:** one ledger row per request, costed at the configured list price.
+  Reports by day, model and key.
+- **Provider failover:** routes are tried in priority order, with circuit breakers shared
+  by every replica. A request is never retried once bytes have streamed.
+- **Exact-match response cache**, plus an optional semantic cache.
+- **RBAC dashboard:** admins manage tenants, keys, users and see provider health.
+  Developers self-serve their own keys and usage. Sessions, CSRF tokens and a login
+  rate limit protect it.
+- **HTTPS deployment on one server** with Caddy and Let's Encrypt, no domain needed.
+- **Observability and testing:** Prometheus metrics, JSON logs, benchmarks, concurrency
+  and chaos tests.
 
+| Document | What's in it |
+|---|---|
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Design: components, request lifecycle, concurrency, RBAC, security, limitations |
+| [DEPLOY.md](DEPLOY.md) | Step-by-step deployment on an AWS EC2 instance with HTTPS |
+| [SPEC.md](SPEC.md) | The full specification and milestones |
+| [BENCHMARKS.md](BENCHMARKS.md) | Measured overhead, throughput, failover and cache results |
+
+**Status:** v1 (phases 1.1–1.7) is complete. v2 adds failover with shared circuit
+breakers (2.1), the exact-match cache (2.3) and the semantic cache (2.4), which is off by
+default. On top of those are the RBAC dashboard and the single-server HTTPS deployment.
+
+## Quickstart (local)
+
+Needs Docker. The first `--build` downloads base images and installs dependencies, so it
+takes longest; with the images built, these steps took 20 s from `up` to the response.
+
+```sh
+docker compose up --build -d
+# Create a tenant and its first API key. The key is printed once; only its hash is stored.
+docker compose exec gateway python scripts/create_tenant.py --name demo
+export TOLLGATE_KEY=tg_live_...   # the api_key printed above
+curl -s localhost:8000/v1/chat/completions \
+  -H "Authorization: Bearer $TOLLGATE_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"model": "gpt-4o-mini", "messages": [{"role": "user", "content": "hi"}]}'
 ```
-  client  (any OpenAI SDK: only base_url changes)
-    │
-    ▼
-  nginx  ·························  optional, for several replicas (docker-compose.scale.yml)
-    │
-    ▼
-  gateway replica(s)  FastAPI + uvicorn, one worker each; /metrics, JSON logs
-    │  │  │
-    │  │  └─►  providers  each model's, in priority order, failing over between them;
-    │  │                  the mock providers by default, or any OpenAI-compatible API
-    │  │                  (OpenAI, OpenRouter, Ollama) via config/providers.yaml
-    │  └────►  Postgres   tenants, API keys, the usage ledger (batched inserts)
-    └───────►  Redis      key cache, budget check, RPM and TPM buckets, month-to-date
-                          spend, the providers' circuit breakers, cached answers
+
+On Windows (PowerShell):
+
+```powershell
+docker compose up --build -d
+# Create a tenant and its first API key. The key is printed once; only its hash is stored.
+docker compose exec gateway python scripts/create_tenant.py --name demo
+$env:TOLLGATE_KEY = "tg_live_..."   # the api_key printed above
+pip install openai
+python -c "import os; from openai import OpenAI; c=OpenAI(base_url='http://localhost:8000/v1', api_key=os.environ['TOLLGATE_KEY']); print(c.chat.completions.create(model='gpt-4o-mini', messages=[{'role':'user','content':'hi'}]).choices[0].message.content)"
 ```
 
-A chat request, with a cached key, makes one Redis call before the provider: a Lua
-script that authenticates the key, checks the tenant's budget, and takes from both rate
-limits, all or nothing. The provider's response streams straight through. Once its usage
-is known, the request becomes one row in the ledger (queued, written in batches), and one
-more Redis call, off the response path, reconciles its token reservation and adds its
-cost to the tenant's spend. Any number of replicas share Postgres and Redis, so limits,
-budgets and revocations hold across all of them. [SPEC.md §4](SPEC.md) has the full
-lifecycle.
+### Open the dashboard
+
+Create the first admin; the script asks for a password (at least 8 characters):
+
+```sh
+docker compose exec gateway python scripts/create_user.py --email you@example.com --role admin
+```
+
+Open [localhost:8000](http://localhost:8000/) and log in. Under **Tenants**, an admin
+creates tenants, sets their limits, budget and models, issues API keys and adds
+developer logins. A developer who logs in sees their own tenant's usage, spend and
+budget, and creates or revokes their own keys.
+
+The default stack routes every model to the mock providers (`gpt-4o-mini` fails over from
+`mock_provider` to `mock_provider_secondary`), so no provider keys are needed,
+and runs with `DEV_MODE=true` and development-only `KEY_PEPPER`, `ADMIN_TOKEN` and
+`SESSION_SECRET` values (the gateway warns about this at startup). Without `DEV_MODE` it refuses to start
+with those values. Anywhere but your own machine, copy `.env.example` to `.env`, set real
+secrets there and `DEV_MODE=false`.
+
+**`KEY_PEPPER` is part of every stored key hash: changing it invalidates every API key
+ever issued.** Choose it once and keep it secret; rotating it means reissuing all keys.
+
+## Deploy to a server
+
+1. Launch an Ubuntu 24.04 server (2 GB+), with ports 80 and 443 open, and install Docker.
+2. `git clone` the repo, then run `bash scripts/gen_env.sh`. It asks for a domain, which
+   can be `<public-ip-with-dashes>.sslip.io`, and a provider key, and generates every
+   secret.
+3. `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build`. Only
+   Caddy is exposed, on 80/443, with an automatic HTTPS certificate.
+4. `docker compose exec gateway python scripts/seed_demo.py` creates a demo admin,
+   tenants, logins and keys.
+5. Open `https://<domain>`. [DEPLOY.md](DEPLOY.md) has every step, the failover demo
+   and troubleshooting.
+
+## Use it
+
+Give a client a tenant's API key and the gateway's URL; nothing else changes:
+
+```python
+from openai import OpenAI
+
+client = OpenAI(base_url="https://<domain>/v1", api_key="tg_live_...")
+reply = client.chat.completions.create(
+    model="gpt-4o-mini", messages=[{"role": "user", "content": "hi"}]
+)
+print(reply.choices[0].message.content)
+
+for chunk in client.chat.completions.create(
+    model="gpt-4o-mini", messages=[{"role": "user", "content": "hi"}], stream=True
+):
+    print(chunk.choices[0].delta.content or "", end="")
+```
+
+Use a model your providers file defines (`GET /v1/models` lists them; locally
+`base_url="http://localhost:8000/v1"`). Responses carry `X-Tollgate-Provider`,
+`X-Tollgate-Cache` and `X-RateLimit-*` headers. Errors use OpenAI's JSON shape, so SDKs
+handle them: for example 429 `rpm_exceeded`, 402 `budget_exceeded`, 401
+`invalid_api_key`.
+
+## How it works
+
+[ARCHITECTURE.md](ARCHITECTURE.md) has the diagrams, the request lifecycle, the
+concurrency guarantees and the known limitations. The details of each part:
+
+### Streaming
 
 Streaming is a true passthrough: each SSE event is forwarded as it arrives. Tollgate
 always asks the provider for the final usage chunk, but only forwards it if the client
@@ -52,18 +145,11 @@ A model lists its providers in priority order (`routes` in the providers file). 
 request that fails at one before any byte of the response has arrived moves on to the
 next: a connection error, a timeout before the first byte (`first_byte_timeout_s`, by
 default the read timeout), a 5xx, a 429, or a 401/403 (the provider refusing Tollgate's
-own key). A client error (any other 4xx) is relayed, never retried, and so is anything
-that fails after the provider's first byte: a stream that breaks midway ends with an
-error event, since the provider may already bill what it started.
-
-Each provider has a circuit breaker in Redis, shared by every replica. It opens once at
-least half of at least 20 attempts over the last 10 s have failed. Requests then skip
-the provider for a 30 s cooldown, after which one request, across all replicas, probes
-it: success closes the breaker, failure opens it again. The defaults can be changed in
-the providers file, and per provider. If every route is open the request gets a 503 with
-`Retry-After`. Routing costs no Redis call of its own: the admission call already reads
-the breakers, and the settle call each request makes counts its success.
-`GET /admin/providers` shows each breaker's state.
+own key). Other 4xx are relayed, and nothing is retried after the provider's first byte.
+Breaker settings (`window_s`, `min_requests`, `failure_ratio`, `cooldown_s`; defaults
+10 s, 20, 50%, 30 s) can be changed in the providers file, and per provider. If every
+route is open the request gets a 503 with `Retry-After`. `GET /admin/providers` shows
+each breaker's state.
 
 No request ever waits on a name lookup. Each provider's hostname is looked up in the
 background every 5 s (`PROVIDER_DNS_REFRESH_S`), and new connections use the cached
@@ -139,47 +225,7 @@ sent the prompt and never answered, since it may bill it. See SPEC.md §4.
 Internal errors return an OpenAI-shaped 500 that carries only the request ID; a request
 cut off by a shutdown gets a 503 with `Retry-After`, which OpenAI SDKs retry.
 
-## Quickstart
-
-Needs Docker. The first `--build` downloads base images and installs dependencies, so it
-takes longest; with the images built, these steps took 20 s from `up` to the response.
-
-```sh
-docker compose up --build -d
-# Create a tenant and its first API key. The key is printed once; only its hash is stored.
-docker compose exec gateway python scripts/create_tenant.py --name demo
-export TOLLGATE_KEY=tg_live_...   # the api_key printed above
-curl -s localhost:8000/v1/chat/completions \
-  -H "Authorization: Bearer $TOLLGATE_KEY" \
-  -H 'Content-Type: application/json' \
-  -d '{"model": "gpt-4o-mini", "messages": [{"role": "user", "content": "hi"}]}'
-```
-
-On Windows (PowerShell):
-
-```powershell
-docker compose up --build -d
-# Create a tenant and its first API key. The key is printed once; only its hash is stored.
-docker compose exec gateway python scripts/create_tenant.py --name demo
-$env:TOLLGATE_KEY = "tg_live_..."   # the api_key printed above
-pip install openai
-python -c "import os; from openai import OpenAI; c=OpenAI(base_url='http://localhost:8000/v1', api_key=os.environ['TOLLGATE_KEY']); print(c.chat.completions.create(model='gpt-4o-mini', messages=[{'role':'user','content':'hi'}]).choices[0].message.content)"
-```
-
-The default stack routes every model to the mock providers (`gpt-4o-mini` fails over from
-`mock_provider` to `mock_provider_secondary`), so no provider keys are needed,
-and runs with `DEV_MODE=true` and development-only `KEY_PEPPER` and `ADMIN_TOKEN`
-values (the gateway warns about this at startup). Without `DEV_MODE` it refuses to start
-with those values. Anywhere but your own machine, copy `.env.example` to `.env`, set real
-secrets there and `DEV_MODE=false`.
-
-**`KEY_PEPPER` is part of every stored key hash: changing it invalidates every API key
-ever issued.** Choose it once and keep it secret; rotating it means reissuing all keys.
-
-Tenants and keys can also be managed over the admin API (`Authorization: Bearer
-$ADMIN_TOKEN`): `POST /admin/tenants`, `PATCH /admin/tenants/{id}`,
-`POST /admin/tenants/{id}/keys` and `DELETE /admin/keys/{id}`. A revoked key stops
-working on every replica at once.
+### Rate limits and budgets
 
 Each tenant has a requests-per-minute and a tokens-per-minute limit, both token buckets
 in Redis that refill continuously. A chat request reserves its estimated prompt tokens
@@ -201,6 +247,64 @@ its month-to-date spend (UTC) is below it, and refused with an OpenAI-shaped 402
 (`budget_exceeded`) once it isn't. Requests already in flight when the budget is crossed
 still finish, so spend can overshoot by their cost. Raising the budget takes effect at
 once.
+
+Tenants and keys can also be managed over the admin API (`Authorization: Bearer
+$ADMIN_TOKEN`): `POST /admin/tenants`, `PATCH /admin/tenants/{id}`,
+`POST /admin/tenants/{id}/keys` and `DELETE /admin/keys/{id}`. A revoked key stops
+working on every replica at once.
+
+## Users and roles
+
+People log in to the dashboard with an email and password, as an `admin` (the whole
+gateway) or a `developer` (one tenant). Only the password's argon2 hash is stored.
+Create users with the script (it asks for the password). An admin can also add a
+developer from a tenant's page, and deactivate users or reset passwords on the Users page:
+
+```sh
+docker compose exec gateway python scripts/create_user.py --email you@example.com --role admin
+# A developer belongs to one tenant:
+docker compose exec gateway python scripts/create_user.py --email dev@example.com \
+  --role developer --tenant-id <tenant_id>
+```
+
+`POST /auth/login` with `{"email": ..., "password": ...}` sets a session cookie
+(`tollgate_session`: signed with `SESSION_SECRET`, HttpOnly, SameSite=Lax, Secure unless
+`DEV_MODE`, valid for 8 hours from the last request). `GET /auth/me` returns the user and
+`POST /auth/logout` ends the session. A wrong email, a wrong password and a deactivated
+user all get the same 401 (`invalid_credentials`). A logged-in admin can use `/admin/*`
+with the cookie alone, instead of the `ADMIN_TOKEN` bearer token, which still works; a
+developer gets 403 (`forbidden`). Without `SESSION_SECRET`, login is disabled.
+
+A request that changes anything and is authenticated by the session cookie must send the
+session's CSRF token in an `X-CSRF-Token` header (the login response and `GET /auth/me`
+return it in that header), or get 403 (`csrf_failed`). Bearer tokens need none. Failed
+logins are limited to 5 per client address and email and 30 per address, per 5 minutes
+(429 `too_many_login_attempts`); behind a proxy that sets `X-Forwarded-For` itself, set
+`TRUST_PROXY_HEADERS=true`.
+
+```sh
+curl -c jar -H 'Content-Type: application/json' localhost:8000/auth/login \
+  -d '{"email": "you@example.com", "password": "..."}'
+curl -b jar localhost:8000/auth/me
+```
+
+The dashboard's JSON APIs. "admin" means a logged-in admin or the `ADMIN_TOKEN`;
+"developer" means a logged-in developer, and only for their own tenant.
+
+| Method | Path | Role |
+|---|---|---|
+| GET | `/admin/tenants`, `/admin/tenants/{id}` (spend this month, keys, developers) | admin |
+| GET | `/admin/tenants/{id}/keys?include_revoked=` | admin |
+| GET | `/admin/tenants/{id}/usage?from=&to=&group_by=day\|model\|key` | admin |
+| GET | `/admin/usage?from=&to=&group_by=day\|tenant\|model` | admin |
+| POST, GET | `/admin/users` (`?tenant_id=`) | admin |
+| PATCH | `/admin/users/{id}` (`is_active`, `password`) | admin |
+| GET | `/me/tenant`, `/me/keys`, `/me/usage?from=&to=&group_by=day\|model\|key` | developer |
+| POST, DELETE | `/me/keys`, `/me/keys/{id}` (at most 10 active keys) | developer |
+
+Usage ranges are UTC, `from` inclusive and `to` exclusive, by default the last 30 days,
+at most 92. Reports and month-to-date spend come from the ledger, so they can trail
+requests by up to `LEDGER_FLUSH_INTERVAL_S`.
 
 ## Observability
 
@@ -227,18 +331,6 @@ logged, and the access log drops query strings.
 
 To run three gateway replicas behind nginx, sharing Postgres and Redis:
 `docker compose -f docker-compose.yml -f docker-compose.scale.yml up -d`.
-
-```python
-from openai import OpenAI
-
-client = OpenAI(base_url="http://localhost:8000/v1", api_key="tg_live_...")
-client.chat.completions.create(model="gpt-4o-mini", messages=[{"role": "user", "content": "hi"}])
-
-for chunk in client.chat.completions.create(
-    model="gpt-4o-mini", messages=[{"role": "user", "content": "hi"}], stream=True
-):
-    print(chunk.choices[0].delta.content or "", end="")
-```
 
 ## Performance
 

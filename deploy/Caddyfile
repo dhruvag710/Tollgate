@@ -1,0 +1,27 @@
+# HTTPS in front of the gateway (docker-compose.prod.yml). DOMAIN comes from
+# .env: a real name, or <public-ip-with-dashes>.sslip.io, gets a Let's Encrypt
+# certificate on the first request; `localhost` gets one from Caddy's own
+# local CA (curl -k). Port 80 only redirects to HTTPS and answers the ACME
+# challenge.
+{
+	servers {
+		# HTTP/1.1 and HTTP/2 only: the compose file publishes TCP 443, not the
+		# UDP port HTTP/3 needs, so don't advertise it to browsers.
+		protocols h1 h2
+	}
+}
+
+{$DOMAIN} {
+	# Metrics are for the operator, never the public.
+	@metrics path /metrics /metrics/*
+	respond @metrics 404
+
+	reverse_proxy gateway:8000 {
+		# Pass each SSE chunk on the moment it arrives: never buffer a stream.
+		flush_interval -1
+		# The client's own address, replacing any X-Forwarded-For it sent
+		# (no trusted_proxies), so the gateway can trust the header
+		# (TRUST_PROXY_HEADERS=true) for its per-IP login limits.
+		header_up X-Forwarded-For {remote_host}
+	}
+}

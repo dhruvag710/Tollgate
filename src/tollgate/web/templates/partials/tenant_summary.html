@@ -1,0 +1,13 @@
+{% import "macros.html" as m %}
+<section id="tenant-summary" hx-get="/dash/admin/tenants/{{ tenant.id }}/summary" hx-trigger="tenant-changed from:body" hx-swap="outerHTML">
+  <hgroup class="page-head">
+    <h1>{{ tenant.name }}</h1>
+    <p>Created {{ tenant.created_at|utc }} · cache {{ "on" if tenant.cache_enabled else "off" }}</p>
+  </hgroup>
+  <div class="tiles">
+    {{ m.spend_tile(tenant.month_to_date_spend_usd, tenant.monthly_budget_usd, tenant.budget_remaining_usd) }}
+    {{ m.tile("Rate limits", (tenant.rpm_limit|number) ~ " RPM", (tenant.tpm_limit|number) ~ " TPM") }}
+    {{ m.tile("Active keys", tenant.active_key_count) }}
+    {{ m.tile("Developers", tenant.developer_count) }}
+  </div>
+</section>

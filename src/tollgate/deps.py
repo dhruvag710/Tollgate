@@ -4,6 +4,7 @@ All async: FastAPI runs a plain `def` dependency in its thread pool, a thread
 round trip per request for what is only an attribute read."""
 
 from fastapi import Request
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tollgate.auth.cache import KeyCache
@@ -19,6 +20,11 @@ from tollgate.usage.ledger import Metering
 async def get_settings(request: Request) -> Settings:
     settings: Settings = request.app.state.settings
     return settings
+
+
+async def get_redis(request: Request) -> Redis:
+    redis: Redis = request.app.state.redis
+    return redis
 
 
 async def get_router(request: Request) -> Router:

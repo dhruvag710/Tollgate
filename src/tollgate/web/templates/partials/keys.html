@@ -1,0 +1,45 @@
+<article id="keys">
+  <header class="split">
+    <strong>{% if user.role == "developer" %}My API keys{% else %}API keys{% endif %}</strong>
+    <form hx-post="{{ keys_url }}" hx-target="#keys" hx-swap="outerHTML" class="inline-form">
+      <input name="name" placeholder="Key name (optional)" maxlength="200" aria-label="Key name">
+      <button type="submit">{% if user.role == "developer" %}Create key{% else %}Issue key{% endif %}</button>
+    </form>
+  </header>
+
+  {% if new_key %}
+  <div class="new-key" role="alert">
+    <p><strong>New key{% if new_key.name %} “{{ new_key.name }}”{% endif %}</strong></p>
+    <div class="key-row">
+      <code id="new-key-value">{{ new_key.key }}</code>
+      <button type="button" data-copy="new-key-value">Copy</button>
+    </div>
+    <p class="warn-text">This key will not be shown again. Store it somewhere safe now.</p>
+    <button type="button" class="outline secondary" data-dismiss=".new-key">Done</button>
+  </div>
+  {% endif %}
+
+  {% if keys %}
+  <div class="overflow-auto">
+  <table class="compact">
+    <thead><tr><th>Name</th><th>Key</th><th>Created</th><th>Last used</th><th></th></tr></thead>
+    <tbody>
+    {% for k in keys %}
+    <tr>
+      <td>{{ k.name or "—" }}</td>
+      <td><code>{{ k.key_prefix }}…</code></td>
+      <td class="small">{{ k.created_at|utc }}</td>
+      <td class="small">{{ k.last_used_at|utc("never") }}</td>
+      <td class="actions">
+        <button class="outline danger-btn" hx-delete="{{ keys_url }}/{{ k.id }}" hx-target="#keys" hx-swap="outerHTML"
+                hx-confirm="Revoke key {{ k.key_prefix }}…? Anything using it stops working at once.">Revoke</button>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">No active keys.</p>
+  {% endif %}
+</article>

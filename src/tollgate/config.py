@@ -14,6 +14,7 @@ DEFAULT_REDIS_URL = "redis://localhost:6379/0"
 # The docker compose stack's out-of-the-box secrets, accepted only with dev_mode.
 DEV_KEY_PEPPER = "dev-only-pepper-change-me"
 DEV_ADMIN_TOKEN = "dev-only-admin-token"
+DEV_SESSION_SECRET = "dev-only-session-secret"
 
 
 class Settings(BaseSettings):
@@ -92,6 +93,13 @@ class Settings(BaseSettings):
     key_pepper: SecretStr = Field(min_length=16)
     # The admin API is disabled unless this is set.
     admin_token: SecretStr | None = Field(default=None, min_length=16)
+    # Signs users' session cookies. Login is disabled unless this is set;
+    # changing it logs everyone out.
+    session_secret: SecretStr | None = Field(default=None, min_length=16)
+    # Behind a proxy, the login rate limit counts by the left-most address of
+    # X-Forwarded-For instead of the connection's. Only safe if the proxy sets
+    # that header itself rather than appending to the client's.
+    trust_proxy_headers: bool = False
     # Accept the development secrets above; for local development only.
     dev_mode: bool = False
 
@@ -109,12 +117,28 @@ class Settings(BaseSettings):
                 "ADMIN_TOKEN is the development default: set a secret one, or unset it "
                 "(or DEV_MODE=true for local development only)"
             )
+        if (
+            self.session_secret is not None
+            and self.session_secret.get_secret_value() == DEV_SESSION_SECRET
+        ):
+            raise ValueError(
+                "SESSION_SECRET is the development default: set a secret one, or unset it "
+                "(or DEV_MODE=true for local development only)"
+            )
         return self
 
     @property
     def uses_development_secrets(self) -> bool:
-        return self.key_pepper.get_secret_value() == DEV_KEY_PEPPER or (
-            self.admin_token is not None and self.admin_token.get_secret_value() == DEV_ADMIN_TOKEN
+        return (
+            self.key_pepper.get_secret_value() == DEV_KEY_PEPPER
+            or (
+                self.admin_token is not None
+                and self.admin_token.get_secret_value() == DEV_ADMIN_TOKEN
+            )
+            or (
+                self.session_secret is not None
+                and self.session_secret.get_secret_value() == DEV_SESSION_SECRET
+            )
         )
 
 

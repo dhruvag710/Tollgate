@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}{{ tenant.name }}{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb">
+  <ul><li><a href="/dash/admin/tenants">Tenants</a></li><li>{{ tenant.name }}</li></ul>
+</nav>
+
+{% include "partials/tenant_summary.html" %}
+
+<div class="grid-2">
+  <article>
+    <header><strong>Limits and budget</strong></header>
+    {% include "partials/tenant_form.html" %}
+  </article>
+
+  <article>
+    <header><strong>Developers</strong></header>
+    {% include "partials/developers.html" %}
+  </article>
+</div>
+
+{% include "partials/keys.html" %}
+
+<article>
+  <header><strong>Usage per day</strong> <small class="muted">last 30 days, UTC</small></header>
+  {{ m.chart(daily_chart) }}
+</article>
+
+<article>
+  <header><strong>By model</strong> <small class="muted">last 30 days</small></header>
+  {{ m.model_table(by_model) }}
+</article>
+<article>
+  <header><strong>By key</strong> <small class="muted">last 30 days</small></header>
+  {{ m.key_usage_table(by_key) }}
+</article>
+{% endblock %}

@@ -1,0 +1,86 @@
+{% macro tile(label, value, sub=None) %}
+<article class="tile">
+  <p class="tile-label">{{ label }}</p>
+  <p class="tile-value">{{ value }}</p>
+  {% if sub %}<p class="tile-sub">{{ sub }}</p>{% endif %}
+</article>
+{% endmacro %}
+
+{% macro usage_tiles(month) %}
+{{ tile("Requests", month.requests|number) }}
+{{ tile("Total tokens", month.total_tokens|number, (month.prompt_tokens|number) ~ " in · " ~ (month.completion_tokens|number) ~ " out") }}
+{{ tile("Cost", month.cost_usd|usd) }}
+{{ tile("Saved by cache", month.saved_cost_usd|usd) }}
+{{ tile("Cache hit rate", month.cache_hit_rate|percent, (month.cache_hits|number) ~ " hits") }}
+{% endmacro %}
+
+{% macro chart(spec, height=280) %}
+<div class="chart" style="height: {{ height }}px">
+  <canvas data-chart='{{ spec|tojson }}' aria-label="chart" role="img"></canvas>
+</div>
+{% endmacro %}
+
+{% macro spend_tile(spent, budget, remaining) %}
+<article class="tile spend-tile">
+  <p class="tile-label">Spent · {{ current_month() }}</p>
+  <p class="tile-value">{{ spent|usd }}</p>
+  {% if budget is not none %}
+    {{ budget_bar(spent, budget) }}
+    <p class="tile-sub">of {{ budget|usd }} budget · {{ remaining|usd }} left</p>
+  {% else %}
+    <p class="tile-sub">of unlimited budget</p>
+  {% endif %}
+</article>
+{% endmacro %}
+
+{% macro budget_bar(spent, budget) %}
+{% set fraction = share(spent, budget) %}
+<progress class="{% if fraction >= 0.9 %}danger{% elif fraction >= 0.7 %}warning{% endif %}" value="{{ '%.4f'|format(fraction) }}" max="1"></progress>
+{% endmacro %}
+
+{% macro model_table(groups) %}
+{% if groups %}
+<div class="overflow-auto">
+<table class="striped compact dense">
+  <thead><tr><th>Model</th><th class="num">Requests</th><th class="num">Errors</th><th class="num">Tokens</th><th class="num">Cost</th><th class="num" title="Share of requests answered from the cache">Cache hits</th><th class="num" title="Median latency, in milliseconds">p50 ms</th></tr></thead>
+  <tbody>
+  {% for g in groups %}
+  <tr>
+    <td><code>{{ g.model }}</code></td>
+    <td class="num">{{ g.requests|number }}</td>
+    <td class="num">{{ g.error_requests|number }}</td>
+    <td class="num">{{ g.total_tokens|number }}</td>
+    <td class="num">{{ g.cost_usd|usd }}</td>
+    <td class="num">{{ g.cache_hit_rate|percent }}</td>
+    <td class="num">{% if g.p50_latency_ms is not none %}{{ '%.0f'|format(g.p50_latency_ms) }}{% else %}—{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p class="muted">No requests in the last 30 days.</p>
+{% endif %}
+{% endmacro %}
+
+{% macro key_usage_table(groups) %}
+{% if groups %}
+<div class="overflow-auto">
+<table class="striped compact">
+  <thead><tr><th>Key</th><th class="num">Requests</th><th class="num">Tokens</th><th class="num">Cost</th></tr></thead>
+  <tbody>
+  {% for g in groups %}
+  <tr>
+    <td>{% if g.key_prefix %}<code>{{ g.key_prefix }}…</code> {{ g.key_name or "" }}{% else %}<span class="muted">deleted key {{ g.api_key_id|string|truncate(8, True, "") }}</span>{% endif %}</td>
+    <td class="num">{{ g.requests|number }}</td>
+    <td class="num">{{ g.total_tokens|number }}</td>
+    <td class="num">{{ g.cost_usd|usd }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p class="muted">No requests in the last 30 days.</p>
+{% endif %}
+{% endmacro %}

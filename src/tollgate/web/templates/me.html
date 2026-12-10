@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}{{ tenant.name }}{% endblock %}
+{% block content %}
+<hgroup class="page-head">
+  <h1>{{ tenant.name }}</h1>
+  <p>Your tenant on this gateway · usage refreshes live</p>
+</hgroup>
+
+{% include "partials/me_usage.html" %}
+
+{% include "partials/keys.html" %}
+
+<div class="grid-2">
+  <article>
+    <header class="split"><strong>Limits</strong> <span class="badge muted-badge">read-only</span></header>
+    <dl class="limits">
+      <dt>Requests per minute</dt><dd>{{ tenant.rpm_limit|number }}</dd>
+      <dt>Tokens per minute</dt><dd>{{ tenant.tpm_limit|number }}</dd>
+      <dt>Monthly budget</dt><dd>{% if tenant.monthly_budget_usd is not none %}{{ tenant.monthly_budget_usd|usd }}{% else %}Unlimited{% endif %}</dd>
+      <dt>Allowed models</dt>
+      <dd>{% if tenant.allowed_models %}{% for model in tenant.allowed_models %}<code>{{ model }}</code> {% endfor %}{% else %}All models{% endif %}</dd>
+      <dt>Response cache</dt><dd>{{ "On" if tenant.cache_enabled else "Off" }}</dd>
+    </dl>
+    <p class="muted small">Only an admin can change these.</p>
+  </article>
+
+  <article>
+    <header><strong>Quickstart</strong> <small class="muted">any OpenAI SDK: only the base URL changes</small></header>
+    <div class="snippet">
+      <div class="split"><small><strong>Python</strong> (<code>pip install openai</code>)</small><button type="button" class="outline secondary small-btn" data-copy="snippet-python">Copy</button></div>
+<pre><code id="snippet-python">from openai import OpenAI
+
+client = OpenAI(base_url="{{ base_url }}", api_key="YOUR_TOLLGATE_KEY")
+reply = client.chat.completions.create(
+    model="{{ example_model }}",
+    messages=[{"role": "user", "content": "Hello!"}],
+)
+print(reply.choices[0].message.content)</code></pre>
+    </div>
+    <div class="snippet">
+      <div class="split"><small><strong>curl</strong></small><button type="button" class="outline secondary small-btn" data-copy="snippet-curl">Copy</button></div>
+<pre><code id="snippet-curl">curl {{ base_url }}/chat/completions \
+  -H "Authorization: Bearer YOUR_TOLLGATE_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "{{ example_model }}", "messages": [{"role": "user", "content": "Hello!"}]}'</code></pre>
+    </div>
+  </article>
+</div>
+{% endblock %}

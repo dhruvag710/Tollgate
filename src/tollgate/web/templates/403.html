@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Not allowed{% endblock %}
+{% block content %}
+<article class="error-page">
+  <h2>403 · Not allowed</h2>
+  <p>This page isn't available to the <strong>{{ user.role }}</strong> role.</p>
+  <a href="{{ home }}" role="button" class="outline">Go to your dashboard</a>
+</article>
+{% endblock %}

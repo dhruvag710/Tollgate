@@ -4,12 +4,12 @@ import uuid
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import func, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tollgate.auth import keys
 from tollgate.auth.context import TenantContext
-from tollgate.db.models import ApiKey, Tenant
+from tollgate.db.models import ApiKey, Tenant, User
 
 
 @dataclass(frozen=True)
@@ -121,3 +121,65 @@ async def lookup_active_key(session: AsyncSession, key_hash: str) -> TenantConte
         allowed_models=None if models is None else tuple(models),
         cache_enabled=cache_enabled,
     )
+
+
+@dataclass(frozen=True)
+class TenantSummary:
+    tenant: Tenant
+    active_key_count: int
+    developer_count: int  # active developer users
+
+
+async def tenant_summaries(
+    session: AsyncSession, tenant_id: uuid.UUID | None = None
+) -> list[TenantSummary]:
+    """Every tenant (or the one), oldest first, with its counts of unrevoked
+    keys and active developers: one query."""
+    active_keys = (
+        select(ApiKey.tenant_id, func.count().label("n"))
+        .where(ApiKey.revoked_at.is_(None))
+        .group_by(ApiKey.tenant_id)
+        .subquery()
+    )
+    developers = (
+        select(User.tenant_id, func.count().label("n"))
+        .where(User.role == "developer", User.is_active)
+        .group_by(User.tenant_id)
+        .subquery()
+    )
+    stmt = (
+        select(Tenant, func.coalesce(active_keys.c.n, 0), func.coalesce(developers.c.n, 0))
+        .outerjoin(active_keys, active_keys.c.tenant_id == Tenant.id)
+        .outerjoin(developers, developers.c.tenant_id == Tenant.id)
+        .order_by(Tenant.created_at, Tenant.id)
+    )
+    if tenant_id is not None:
+        stmt = stmt.where(Tenant.id == tenant_id)
+    rows = await session.execute(stmt)
+    return [TenantSummary(tenant, keys, devs) for tenant, keys, devs in rows.all()]
+
+
+async def list_api_keys(
+    session: AsyncSession, tenant_id: uuid.UUID, *, include_revoked: bool = False
+) -> list[ApiKey]:
+    """The tenant's keys, newest first."""
+    stmt = select(ApiKey).where(ApiKey.tenant_id == tenant_id)
+    if not include_revoked:
+        stmt = stmt.where(ApiKey.revoked_at.is_(None))
+    return list(await session.scalars(stmt.order_by(ApiKey.created_at.desc(), ApiKey.id)))
+
+
+async def get_api_key(session: AsyncSession, key_id: uuid.UUID) -> ApiKey | None:
+    return await session.get(ApiKey, key_id)
+
+
+async def lock_tenant_and_count_active_keys(session: AsyncSession, tenant_id: uuid.UUID) -> int:
+    """The tenant's unrevoked keys, counted with the tenant's row locked until
+    the transaction ends, so two requests can't both pass a cap on keys."""
+    await session.execute(select(Tenant.id).where(Tenant.id == tenant_id).with_for_update())
+    count = await session.scalar(
+        select(func.count())
+        .select_from(ApiKey)
+        .where(ApiKey.tenant_id == tenant_id, ApiKey.revoked_at.is_(None))
+    )
+    return int(count or 0)

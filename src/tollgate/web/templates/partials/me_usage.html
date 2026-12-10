@@ -1,0 +1,16 @@
+{% import "macros.html" as m %}
+<section id="my-usage" hx-get="/dash/me/usage" hx-trigger="every 5s" hx-swap="outerHTML">
+  <div class="tiles">
+    {{ m.spend_tile(tenant.month_to_date_spend_usd, tenant.monthly_budget_usd, tenant.budget_remaining_usd) }}
+    {{ m.usage_tiles(month) }}
+  </div>
+
+  <article>
+    <header><strong>Requests and cost per day</strong> <small class="muted">last 30 days, UTC</small></header>
+    {{ m.chart(daily_chart, 240) }}
+  </article>
+  <article>
+    <header><strong>By model</strong> <small class="muted">last 30 days</small></header>
+    {{ m.model_table(by_model) }}
+  </article>
+</section>
