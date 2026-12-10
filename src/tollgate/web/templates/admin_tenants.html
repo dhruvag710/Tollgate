@@ -18,10 +18,11 @@
       </div>
       <div class="grid">
         <label>Allowed models
-          <select name="allowed_models" multiple size="{{ [models|length, 4]|min }}">
+          <span class="field-state">Will allow: <strong id="new-tenant-models">all models</strong></span>
+          <select name="allowed_models" multiple size="{{ [models|length, 4]|min }}" data-models-summary="new-tenant-models">
             {% for model in models %}<option value="{{ model }}">{{ model }}</option>{% endfor %}
           </select>
-          <small>None selected: every model. Ctrl/⌘-click to pick several.</small>
+          <small>Select none to allow every model. Ctrl/⌘-click to pick several.</small>
         </label>
         <div>
           <label><input type="checkbox" name="cache_enabled" role="switch" checked> Response cache</label>

@@ -168,7 +168,8 @@ async def test_admin_pages_write_through_the_api_code() -> None:
         r = await adm.patch(
             tenant_url, data={"rpm_limit": "120", "tpm_limit": "1000", "monthly_budget_usd": ""}
         )
-        assert r.status_code == 200 and "tenant-saved" in r.headers["hx-trigger"]
+        assert r.status_code == 200 and "tenant-changed" in r.headers["hx-trigger"]
+        assert "Currently allowed:" in r.text and "all models" in r.text  # the form, as saved
         tenant = (await adm.get(f"/admin/tenants/{tenant['id']}")).json()
         assert tenant["rpm_limit"] == 120
         assert (tenant["monthly_budget_usd"], tenant["allowed_models"]) == (None, None)
@@ -176,7 +177,11 @@ async def test_admin_pages_write_through_the_api_code() -> None:
 
         r = await adm.post(f"{tenant_url}/keys", data={"name": "ci"})
         assert "This key will not be shown again." in r.text
+        assert "tenant-changed" in r.headers["hx-trigger"]  # the page's tiles reload
         email = f"dev-{uuid.uuid4().hex[:8]}@example.com"
         r = await adm.post(f"{tenant_url}/developers", data={"email": email, "password": PASSWORD})
         assert r.status_code == 200 and email in r.text
+        assert "tenant-changed" in r.headers["hx-trigger"]
+        tiles = await adm.get(f"{tenant_url}/summary")
+        assert "of unlimited budget" in tiles.text
         assert email in (await adm.get("/dash/admin/users")).text

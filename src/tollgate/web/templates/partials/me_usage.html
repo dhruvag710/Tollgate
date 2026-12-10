@@ -1,17 +1,7 @@
 {% import "macros.html" as m %}
 <section id="my-usage" hx-get="/dash/me/usage" hx-trigger="every 5s" hx-swap="outerHTML">
   <div class="tiles">
-    <article class="tile budget-tile">
-      <p class="tile-label">Budget · {{ month_label }}</p>
-      {% if tenant.monthly_budget_usd is not none %}
-        <p class="tile-value">{{ tenant.month_to_date_spend_usd|usd }} <small class="muted">/ {{ tenant.monthly_budget_usd|usd }}</small></p>
-        {{ m.budget_bar(tenant.month_to_date_spend_usd, tenant.monthly_budget_usd) }}
-        <p class="tile-sub">{{ tenant.budget_remaining_usd|usd }} remaining</p>
-      {% else %}
-        <p class="tile-value">{{ tenant.month_to_date_spend_usd|usd }}</p>
-        <p class="tile-sub">Unlimited budget</p>
-      {% endif %}
-    </article>
+    {{ m.spend_tile(tenant.month_to_date_spend_usd, tenant.monthly_budget_usd, tenant.budget_remaining_usd) }}
     {{ m.usage_tiles(month) }}
   </div>
 

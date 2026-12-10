@@ -36,7 +36,7 @@ from tollgate.errors import TollgateError
 from tollgate.routing.router import Router
 from tollgate.usage import report
 from tollgate.web.pages import Admin, Developer, home, safe_next
-from tollgate.web.templating import render, toast
+from tollgate.web.templating import TENANT_CHANGED, render, toast
 
 router = APIRouter(include_in_schema=False)
 
@@ -350,10 +350,18 @@ async def admin_update_tenant(
     router_: RouterDep,
     cache: Cache,
 ) -> Response:
+    """Saves, then shows the form again as saved (its "currently allowed"
+    models included)."""
     body = _validated(admin_tenants.TenantPatch, _tenant_fields(await request.form()))
-    await admin_tenants.update_tenant(tenant_id, body, sessions, router_, cache)
-    # tenant-saved reloads the page's summary card.
-    return Response(status_code=200, headers=toast("Tenant saved.", also={"tenant-saved": True}))
+    tenant = await admin_tenants.update_tenant(tenant_id, body, sessions, router_, cache)
+    return render(
+        request,
+        "partials/tenant_form.html",
+        admin,
+        tenant=tenant,
+        models=_models(router_),
+        headers=toast("Tenant saved.", also=TENANT_CHANGED),
+    )
 
 
 async def _keys_partial(
@@ -371,7 +379,9 @@ async def admin_issue_key(
     body = _validated(admin_keys.KeyIn, {"name": _text(await request.form(), "name") or None})
     issued = await admin_keys.create_key(tenant_id, sessions, settings, body)
     url = f"/dash/admin/tenants/{tenant_id}/keys"
-    return await _keys_partial(request, admin, sessions, tenant_id, url, new_key=issued)
+    response = await _keys_partial(request, admin, sessions, tenant_id, url, new_key=issued)
+    response.headers.update(toast("Key issued: copy it now.", also=TENANT_CHANGED))
+    return response
 
 
 @router.delete("/dash/admin/tenants/{tenant_id}/keys/{key_id}")
@@ -390,7 +400,7 @@ async def admin_revoke_key(
     await admin_keys.revoke_key(key_id, sessions, cache)
     url = f"/dash/admin/tenants/{tenant_id}/keys"
     response = await _keys_partial(request, admin, sessions, tenant_id, url)
-    response.headers.update(toast(f"Key {key.key_prefix}… revoked."))
+    response.headers.update(toast(f"Key {key.key_prefix}… revoked.", also=TENANT_CHANGED))
     return response
 
 
@@ -417,7 +427,7 @@ async def admin_add_developer(
         admin,
         developers=developers,
         tenant_id=tenant_id,
-        headers=toast(f"Developer {created.email} added."),
+        headers=toast(f"Developer {created.email} added.", also=TENANT_CHANGED),
     )
 
 

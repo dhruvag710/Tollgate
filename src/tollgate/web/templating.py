@@ -55,17 +55,32 @@ def share(part: Decimal | None, whole: Decimal | None) -> float:
     return float(min(part / whole, Decimal(1)))
 
 
+def current_month() -> str:
+    """This UTC month, as budgets count it: 'December 2026'."""
+    return datetime.now(UTC).strftime("%B %Y")
+
+
 templates.env.filters.update(usd=usd, number=number, percent=percent, utc=utc)
-templates.env.globals.update(share=share)
+templates.env.globals.update(share=share, current_month=current_month)
 
 
 def toast(
     message: str, kind: str = "success", *, also: Mapping[str, Any] | None = None
 ) -> dict[str, str]:
     """An HX-Trigger header showing a toast (static/app.js), and any other
-    events in `also`. ASCII-only JSON: header values can't carry anything else."""
-    events = {"toast": {"message": message, "kind": kind}, **(also or {})}
+    events in `also`."""
+    return hx_events({"toast": {"message": message, "kind": kind}, **(also or {})})
+
+
+def hx_events(events: Mapping[str, Any]) -> dict[str, str]:
+    """An HX-Trigger header firing `events` on the page. ASCII-only JSON:
+    header values can't carry anything else."""
     return {"HX-Trigger": json.dumps(events)}
+
+
+# Fired by whatever changes a tenant's page (its limits, keys, developers): the
+# page's summary tiles reload on it.
+TENANT_CHANGED = {"tenant-changed": True}
 
 
 def render(

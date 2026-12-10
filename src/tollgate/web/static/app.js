@@ -124,9 +124,23 @@
     toast("Can't reach the gateway. Check that it is running.", "error");
   });
 
+  // A model picker's summary ("all models" when none is selected), kept current.
+  function summarizeModels(select) {
+    var target = document.getElementById(select.dataset.modelsSummary);
+    if (!target) return;
+    var chosen = Array.prototype.map.call(select.selectedOptions, function (o) { return o.value; });
+    target.textContent = chosen.length ? chosen.join(", ") : "all models";
+  }
+  document.addEventListener("change", function (e) {
+    if (e.target.matches && e.target.matches("select[data-models-summary]")) summarizeModels(e.target);
+  });
+
   document.body.addEventListener("htmx:afterRequest", function (e) {
     var form = e.detail.elt;
-    if (e.detail.successful && form.matches && form.matches("form[data-reset]")) form.reset();
+    if (e.detail.successful && form.matches && form.matches("form[data-reset]")) {
+      form.reset();
+      Array.prototype.forEach.call(form.querySelectorAll("select[data-models-summary]"), summarizeModels);
+    }
   });
 
   document.addEventListener("click", function (e) {

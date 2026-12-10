@@ -51,6 +51,7 @@ td.spend { min-width: 9rem; }
 td.actions { white-space: nowrap; }
 td code { white-space: nowrap; }
 table button, table input { padding: 0.3rem 0.75rem; font-size: 0.85em; height: auto; }
+table .inline-form button[type="submit"], table .inline-form input { padding: 0.3rem 0.75rem; font-size: 0.85em; height: auto; }
 #keys header button, #keys header input { padding: 0.45rem 0.9rem; }
 td.actions button, td.actions form { margin: 0; }
 td.actions .inline-form { display: inline-flex; margin-left: 0.4rem; }
@@ -84,6 +85,9 @@ button.small-btn { padding: 0.2rem 0.7rem; font-size: 0.8em; margin: 0; }
 .key-row { display: flex; gap: 0.75rem; align-items: center; margin-bottom: 0.5rem; }
 .key-row code { flex: 1; font-size: 0.95em; padding: 0.55rem 0.75rem; word-break: break-all; background: #fff; border: 1px solid #bbf7d0; }
 .key-row button { margin: 0; }
+.field-state { display: block; font-size: 0.85em; color: var(--tg-muted); margin: 0.15rem 0 0.35rem; }
+.field-state strong { color: #111827; }
+.note { margin: 0.75rem 0 0; }
 .warn-text { color: #92400e; font-weight: 600; }
 
 .error-box { background: var(--tg-bad-bg); color: var(--tg-bad); border-radius: 0.4rem; padding: 0.6rem 0.9rem; }

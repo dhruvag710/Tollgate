@@ -20,6 +20,19 @@
 </div>
 {% endmacro %}
 
+{% macro spend_tile(spent, budget, remaining) %}
+<article class="tile spend-tile">
+  <p class="tile-label">Spent · {{ current_month() }}</p>
+  <p class="tile-value">{{ spent|usd }}</p>
+  {% if budget is not none %}
+    {{ budget_bar(spent, budget) }}
+    <p class="tile-sub">of {{ budget|usd }} budget · {{ remaining|usd }} left</p>
+  {% else %}
+    <p class="tile-sub">of unlimited budget</p>
+  {% endif %}
+</article>
+{% endmacro %}
+
 {% macro budget_bar(spent, budget) %}
 {% set fraction = share(spent, budget) %}
 <progress class="{% if fraction >= 0.9 %}danger{% elif fraction >= 0.7 %}warning{% endif %}" value="{{ '%.4f'|format(fraction) }}" max="1"></progress>
