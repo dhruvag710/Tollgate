@@ -31,6 +31,9 @@ dependencies = [
     # Dashboard users: their passwords' hashes, and their signed session cookies.
     "argon2-cffi>=23.1",
     "itsdangerous>=2.1",
+    # The web dashboard (tollgate/web): its templates, and its HTML forms.
+    "jinja2>=3.1",
+    "python-multipart>=0.0.9",
 ]
 
 [project.optional-dependencies]

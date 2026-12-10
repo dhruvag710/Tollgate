@@ -204,7 +204,10 @@ once.
 
 ## Users and roles
 
-Groundwork for a web dashboard: people log in with an email and password, as an
+The web dashboard is at [localhost:8000](http://localhost:8000/): admins get an overview of
+every tenant, tenant and user management and provider health; developers get their own
+tenant's usage, budget and keys. Its assets are vendored into the package, so it needs no
+CDN. People log in with an email and password, as an
 `admin` (the whole gateway) or a `developer` (one tenant). Create the first admin with
 the script, which asks for the password (at least 8 characters; only its argon2 hash is
 stored):
@@ -223,6 +226,13 @@ docker compose exec gateway python scripts/create_user.py --email dev@example.co
 user all get the same 401 (`invalid_credentials`). A logged-in admin can use `/admin/*`
 with the cookie alone, instead of the `ADMIN_TOKEN` bearer token, which still works; a
 developer gets 403 (`forbidden`). Without `SESSION_SECRET`, login is disabled.
+
+A request that changes anything and is authenticated by the session cookie must send the
+session's CSRF token in an `X-CSRF-Token` header (the login response and `GET /auth/me`
+return it in that header), or get 403 (`csrf_failed`). Bearer tokens need none. Failed
+logins are limited to 5 per client address and email and 30 per address, per 5 minutes
+(429 `too_many_login_attempts`); behind a proxy that sets `X-Forwarded-For` itself, set
+`TRUST_PROXY_HEADERS=true`.
 
 ```sh
 curl -c jar -H 'Content-Type: application/json' localhost:8000/auth/login \

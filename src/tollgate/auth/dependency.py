@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from tollgate.auth import keys, users
 from tollgate.auth.cache import KeyCache
 from tollgate.auth.context import TenantContext
+from tollgate.auth.csrf import verify_csrf
 from tollgate.config import Settings
 from tollgate.db import tenants
 from tollgate.deps import get_key_cache, get_limiter, get_sessions, get_settings
@@ -187,10 +188,12 @@ async def require_admin(
 ) -> None:
     """The admin token as a bearer token, or a logged-in admin's session. A
     request with an Authorization header is judged by its token alone; one
-    without is judged by its session, if it has one (a developer's: 403)."""
+    without is judged by its session, if it has one (a developer's: 403), and
+    if it changes anything must carry the session's CSRF token."""
     if "authorization" not in request.headers:
         user = await users.session_user(request, sessions)
         if user is not None:
+            await verify_csrf(request)
             if user.role != "admin":
                 raise users.forbidden()
             return

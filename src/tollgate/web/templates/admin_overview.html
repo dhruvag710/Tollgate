@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+<hgroup class="page-head">
+  <h1>Overview</h1>
+  <p>All {{ tenant_count }} tenants · {{ month_label }} so far (UTC)</p>
+</hgroup>
+
+<section id="kpis" class="tiles" aria-label="This month across all tenants">
+  {{ m.usage_tiles(month) }}
+  {{ m.tile("Error rate", error_rate|percent, (month.error_requests|number) ~ " errors") }}
+</section>
+
+<div class="grid-2">
+  <article>
+    <header><strong>Requests and cost per day</strong> <small class="muted">last 30 days, UTC</small></header>
+    {{ m.chart(daily_chart) }}
+  </article>
+  <article>
+    <header><strong>Cost by tenant</strong> <small class="muted">{{ month_label }}, top 10</small></header>
+    {% if tenant_chart.labels %}
+    {{ m.chart(tenant_chart) }}
+    {% else %}
+    <p class="muted empty">No usage yet this month.</p>
+    {% endif %}
+  </article>
+</div>
+
+{% include "partials/providers.html" %}
+{% endblock %}

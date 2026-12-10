@@ -1,0 +1,22 @@
+{% import "macros.html" as m %}
+<section id="tenant-summary" hx-get="/dash/admin/tenants/{{ tenant.id }}/summary" hx-trigger="tenant-saved from:body" hx-swap="outerHTML">
+  <hgroup class="page-head">
+    <h1>{{ tenant.name }}</h1>
+    <p>Created {{ tenant.created_at|utc }} · cache {{ "on" if tenant.cache_enabled else "off" }}</p>
+  </hgroup>
+  <div class="tiles">
+    <article class="tile">
+      <p class="tile-label">Spent this month</p>
+      <p class="tile-value">{{ tenant.month_to_date_spend_usd|usd }}</p>
+      {% if tenant.monthly_budget_usd is not none %}
+        {{ m.budget_bar(tenant.month_to_date_spend_usd, tenant.monthly_budget_usd) }}
+        <p class="tile-sub">of {{ tenant.monthly_budget_usd|usd }} · {{ tenant.budget_remaining_usd|usd }} left</p>
+      {% else %}
+        <p class="tile-sub">Unlimited budget</p>
+      {% endif %}
+    </article>
+    {{ m.tile("Rate limits", (tenant.rpm_limit|number) ~ " RPM", (tenant.tpm_limit|number) ~ " TPM") }}
+    {{ m.tile("Active keys", tenant.active_key_count) }}
+    {{ m.tile("Developers", tenant.developer_count) }}
+  </div>
+</section>

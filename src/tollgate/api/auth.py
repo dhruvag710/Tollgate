@@ -1,22 +1,28 @@
-"""Dashboard login: a user's email and password for a session cookie."""
+"""Dashboard login over JSON: a user's email and password for a session cookie.
+
+The login response, and /auth/me's, carry the session's CSRF token in an
+X-CSRF-Token header: send it back in that header with every request that
+changes anything (auth/csrf.py).
+"""
 
 import uuid
 from typing import Annotated
 
-import anyio
 from fastapi import APIRouter, Depends, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy.exc import SQLAlchemyError
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from tollgate.auth import passwords
-from tollgate.auth.users import SESSION_USER_ID, current_user, sessions_enabled, users_unavailable
-from tollgate.db import users
+from tollgate.auth.csrf import csrf_token, verify_csrf
+from tollgate.auth.login import log_in
+from tollgate.auth.users import SESSION_USER_ID, current_user, sessions_enabled
+from tollgate.config import Settings
 from tollgate.db.models import User
-from tollgate.deps import get_sessions
-from tollgate.errors import TollgateError
+from tollgate.deps import get_redis, get_sessions, get_settings
 
 router = APIRouter(prefix="/auth")
+
+CSRF_HEADER = "X-CSRF-Token"
 
 
 class LoginIn(BaseModel):
@@ -36,57 +42,36 @@ class UserOut(BaseModel):
     tenant_id: uuid.UUID | None
 
 
-def _invalid_credentials() -> TollgateError:
-    # One answer for an unknown email, a wrong password and a deactivated user,
-    # so nobody can find out which emails have accounts.
-    return TollgateError(
-        401, "Invalid email or password.", "invalid_request_error", "invalid_credentials"
-    )
-
-
 @router.post("/login")
 async def login(
     body: LoginIn,
     request: Request,
+    response: Response,
     sessions: Annotated[async_sessionmaker[AsyncSession], Depends(get_sessions)],
+    redis: Annotated[Redis, Depends(get_redis)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> UserOut:
-    if not sessions_enabled(request):
-        raise TollgateError(
-            503,
-            "Login is disabled; set SESSION_SECRET to enable it.",
-            "api_error",
-            "login_disabled",
-        )
-    try:
-        async with sessions() as session:
-            user = await users.get_user_by_email(session, body.email)
-    except (SQLAlchemyError, OSError, TimeoutError) as exc:
-        raise users_unavailable(exc) from exc
-    # Off the event loop: a hash takes tens of milliseconds of CPU.
-    matches = await anyio.to_thread.run_sync(
-        passwords.verify_or_waste_time,
-        None if user is None else user.password_hash,
-        body.password,
+    """401 invalid_credentials, the same for any wrong email or password; 429
+    too_many_login_attempts after repeated failures (auth/login.py)."""
+    user = await log_in(
+        request, body.email, body.password, sessions=sessions, redis=redis, settings=settings
     )
-    if user is None or not matches or not user.is_active:
-        raise _invalid_credentials()
-    try:
-        async with sessions() as session, session.begin():
-            await users.touch_last_login(session, user.id)
-    except (SQLAlchemyError, OSError, TimeoutError) as exc:
-        raise users_unavailable(exc) from exc
-    request.session.clear()  # nothing of an earlier session carries over
-    request.session[SESSION_USER_ID] = str(user.id)
+    response.headers[CSRF_HEADER] = csrf_token(request)
     return UserOut.model_validate(user)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 async def logout(request: Request) -> Response:
     if sessions_enabled(request):
+        if SESSION_USER_ID in request.session:
+            await verify_csrf(request)
         request.session.clear()  # the middleware then expires the cookie
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/me")
-async def me(user: Annotated[User, Depends(current_user)]) -> UserOut:
+async def me(
+    request: Request, response: Response, user: Annotated[User, Depends(current_user)]
+) -> UserOut:
+    response.headers[CSRF_HEADER] = csrf_token(request)
     return UserOut.model_validate(user)

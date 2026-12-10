@@ -1,6 +1,7 @@
 """Dashboard users' sessions: who is logged in, and what their role lets them do.
 
-The session is a signed cookie (Starlette's SessionMiddleware, installed in
+An unsafe request a session authenticates must carry its CSRF token
+(auth/csrf.py). The session is a signed cookie (Starlette's SessionMiddleware, installed in
 main.py when SESSION_SECRET is set) holding only the user's id. Every request
 loads the user from Postgres, so deactivating a user ends their sessions at once.
 """
@@ -14,6 +15,7 @@ from fastapi import Depends, Request
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from tollgate.auth.csrf import verify_csrf
 from tollgate.db import users
 from tollgate.db.models import User
 from tollgate.deps import get_sessions
@@ -72,9 +74,12 @@ async def current_user(
     request: Request,
     sessions: Annotated[async_sessionmaker[AsyncSession], Depends(get_sessions)],
 ) -> User:
+    """The logged-in user; an unsafe request must also carry the session's
+    CSRF token (auth/csrf.py)."""
     user = await session_user(request, sessions)
     if user is None:
         raise TollgateError(401, "You are not logged in.", "invalid_request_error", "not_logged_in")
+    await verify_csrf(request)
     return user
 
 

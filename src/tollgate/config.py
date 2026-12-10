@@ -96,6 +96,10 @@ class Settings(BaseSettings):
     # Signs users' session cookies. Login is disabled unless this is set;
     # changing it logs everyone out.
     session_secret: SecretStr | None = Field(default=None, min_length=16)
+    # Behind a proxy, the login rate limit counts by the left-most address of
+    # X-Forwarded-For instead of the connection's. Only safe if the proxy sets
+    # that header itself rather than appending to the client's.
+    trust_proxy_headers: bool = False
     # Accept the development secrets above; for local development only.
     dev_mode: bool = False
 

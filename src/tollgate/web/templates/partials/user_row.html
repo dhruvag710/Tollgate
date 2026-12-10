@@ -1,0 +1,22 @@
+<tr id="user-{{ u.id }}">
+  <td>{{ u.email }}{% if u.id == user.id %} <small class="muted">(you)</small>{% endif %}</td>
+  <td><span class="badge role-{{ u.role }}">{{ u.role }}</span></td>
+  <td>{% if u.tenant_id %}<a href="/dash/admin/tenants/{{ u.tenant_id }}">{{ tenant_names.get(u.tenant_id, "—") }}</a>{% else %}<span class="muted">—</span>{% endif %}</td>
+  <td>{% if u.is_active %}<span class="badge state-closed">active</span>{% else %}<span class="badge muted-badge">inactive</span>{% endif %}</td>
+  <td class="small">{{ u.last_login_at|utc("never") }}</td>
+  <td class="actions">
+    {% if u.id != user.id %}
+      {% if u.is_active %}
+      <button class="outline danger-btn" hx-post="/dash/admin/users/{{ u.id }}/active" hx-vals='{"is_active": "false"}'
+              hx-target="#user-{{ u.id }}" hx-swap="outerHTML" hx-confirm="Deactivate {{ u.email }}? They are logged out at once.">Deactivate</button>
+      {% else %}
+      <button class="outline" hx-post="/dash/admin/users/{{ u.id }}/active" hx-vals='{"is_active": "true"}'
+              hx-target="#user-{{ u.id }}" hx-swap="outerHTML">Reactivate</button>
+      {% endif %}
+    {% endif %}
+    <form class="inline-form" hx-post="/dash/admin/users/{{ u.id }}/password" hx-swap="none" data-reset>
+      <input type="password" name="password" placeholder="New password" minlength="8" required autocomplete="new-password" aria-label="New password for {{ u.email }}">
+      <button type="submit" class="outline secondary">Reset password</button>
+    </form>
+  </td>
+</tr>

@@ -45,6 +45,7 @@ from tollgate.routing.router import Router
 from tollgate.usage.budget import Budgets
 from tollgate.usage.ledger import Ledger, Metering, UsageWriter, postgres_writer
 from tollgate.usage.pricing import Pricing
+from tollgate.web import install as install_dashboard
 
 log = logging.getLogger(__name__)
 
@@ -372,4 +373,5 @@ def create_app(
     app.include_router(admin_usage.router)
     app.include_router(admin_users.router)
     app.include_router(me.router)
+    install_dashboard(app)
     return app

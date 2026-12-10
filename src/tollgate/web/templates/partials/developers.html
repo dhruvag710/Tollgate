@@ -1,0 +1,25 @@
+<div id="developers">
+  {% if developers %}
+  <table class="compact">
+    <thead><tr><th>Email</th><th>Status</th><th>Last login</th></tr></thead>
+    <tbody>
+    {% for d in developers %}
+    <tr>
+      <td>{{ d.email }}</td>
+      <td>{% if d.is_active %}<span class="badge state-closed">active</span>{% else %}<span class="badge muted-badge">inactive</span>{% endif %}</td>
+      <td class="small">{{ d.last_login_at|utc("never") }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">No developers yet.</p>
+  {% endif %}
+  <form hx-post="/dash/admin/tenants/{{ tenant_id or tenant.id }}/developers" hx-target="#developers" hx-swap="outerHTML" class="stacked-form">
+    <div class="grid">
+      <input type="email" name="email" placeholder="developer@example.com" required aria-label="Email">
+      <input type="password" name="password" placeholder="Temporary password (8+)" minlength="8" required autocomplete="new-password" aria-label="Temporary password">
+    </div>
+    <button type="submit" class="secondary">Add developer</button>
+  </form>
+</div>

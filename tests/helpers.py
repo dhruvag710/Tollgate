@@ -52,6 +52,12 @@ TEST_KEY = "tg_live_" + "IntegrationSuiteKey0123456789abcdefghijklmno"[:43]
 AUTH = {"Authorization": f"Bearer {TEST_KEY}"}
 
 
+def use_csrf_token(client: httpx.AsyncClient, login: httpx.Response) -> None:
+    """Send the session's CSRF token, from a successful POST /auth/login, with
+    every later request: the session authenticates a write only with it."""
+    client.headers["X-CSRF-Token"] = login.headers["x-csrf-token"]
+
+
 def alembic_config() -> Config:
     """The migrations' config, for running them from the test process: without
     alembic.ini's logging, which would add a plain-text handler to the root

@@ -2,6 +2,7 @@
 APIs and developers' self-service keys."""
 
 import asyncio
+import secrets
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -15,7 +16,14 @@ from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 
 from mock_provider.app import create_app as create_mock_app
-from tests.helpers import ADMIN, TEST_PEPPER, TEST_PROVIDERS, MemoryLedger, issue_key
+from tests.helpers import (
+    ADMIN,
+    TEST_PEPPER,
+    TEST_PROVIDERS,
+    MemoryLedger,
+    issue_key,
+    use_csrf_token,
+)
 from tests.integration.test_auth import CHAT, assert_error, bearer
 from tollgate.auth.passwords import hash_password
 from tollgate.config import DEV_SESSION_SECRET, Settings
@@ -79,8 +87,12 @@ async def dashboard(*, postgres_ledger: bool = False, **settings: Any) -> AsyncI
 
 def client_for(app: FastAPI) -> httpx.AsyncClient:
     """A client with its own cookie jar, over HTTPS (the session cookie is
-    Secure outside DEV_MODE)."""
-    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://t")
+    Secure outside DEV_MODE), from an address of its own: failed logins are
+    counted per address (auth/login.py), in the suite's one Redis."""
+    address = f"10.{secrets.randbelow(256)}.{secrets.randbelow(256)}.{secrets.randbelow(254) + 1}"
+    return httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app, client=(address, 50000)), base_url="https://t"
+    )
 
 
 @asynccontextmanager
@@ -97,7 +109,10 @@ async def logged_in(app: FastAPI, user: User) -> AsyncIterator[httpx.AsyncClient
 
 
 async def login(client: httpx.AsyncClient, email: str, password: str = PASSWORD) -> httpx.Response:
-    return await client.post("/auth/login", json={"email": email, "password": password})
+    r = await client.post("/auth/login", json={"email": email, "password": password})
+    if r.status_code == 200:
+        use_csrf_token(client, r)
+    return r
 
 
 def tenant_body() -> dict[str, str]:

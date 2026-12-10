@@ -1,0 +1,23 @@
+<article id="providers" hx-get="/dash/admin/providers" hx-trigger="every 5s" hx-swap="outerHTML">
+  <header><strong>Provider health</strong> <small class="muted">circuit breakers · refreshes every 5 s</small></header>
+  {% if providers is none %}
+  <p class="error-box">Breaker states are unavailable: Redis can't be reached.</p>
+  {% else %}
+  <div class="overflow-auto">
+  <table class="compact">
+    <thead><tr><th>Provider</th><th>State</th><th class="num">Attempts (window)</th><th class="num">Failures</th><th class="num">Probe in</th></tr></thead>
+    <tbody>
+    {% for p in providers %}
+    <tr>
+      <td><code>{{ p.provider }}</code></td>
+      <td><span class="badge state-{{ p.state }}"><span class="dot"></span>{{ p.state|replace("_", " ") }}</span></td>
+      <td class="num">{{ p.requests|number }}</td>
+      <td class="num">{{ p.failures|number }}</td>
+      <td class="num">{% if p.retry_in_s is not none %}{{ '%.0f'|format(p.retry_in_s) }} s{% else %}—{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+</article>
