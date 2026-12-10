@@ -90,8 +90,8 @@ def test_the_demo_providers_file_loads_and_routes_to_defined_providers() -> None
     assert defined == {"gemini", "mock", "mock-secondary"}
     for model, cfg in config.models.items():
         assert set(cfg.routes) <= defined, model
-    assert config.models["gemini-3.8-flash"].routes == ["gemini"]
-    assert config.models["gemini-3.6-flash"].routes == ["mock", "gemini"]
+    assert config.models["gemini-3.1-flash-lite"].routes == ["gemini"]
+    assert config.models["gemini-3.5-flash-lite"].routes == ["mock", "gemini"]
     assert config.models["mock-fast"].routes == ["mock", "mock-secondary"]
     (gemini,) = (p for p in config.providers if p.name == "gemini")
     assert gemini.api_key_env == "GEMINI_API_KEY"

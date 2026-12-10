@@ -1,5 +1,5 @@
 """Take the primary mock provider down and bring it back, for the failover demo
-(config/providers.demo.yaml: gemini-3.6-flash routes mock first, then Gemini).
+(config/providers.demo.yaml: gemini-3.5-flash-lite routes mock first, then Gemini).
 
     python scripts/demo_failover.py down     # mock_provider fails every request (500)
     python scripts/demo_failover.py up       # mock_provider answers normally again
@@ -84,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.action == "down":
             print(f"mock_provider: {describe_mock(set_mock(DOWN))}")
-            print("Requests for gemini-3.6-flash now fail over to Gemini.")
+            print("Requests for gemini-3.5-flash-lite now fail over to Gemini.")
         elif args.action == "up":
             print(f"mock_provider: {describe_mock(set_mock(UP))}")
             print("An open breaker closes after its cooldown, once a probe request succeeds.")

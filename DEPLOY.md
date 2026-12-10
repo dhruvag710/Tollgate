@@ -17,14 +17,14 @@ The demo's models (`config/providers.demo.yaml`):
 
 | Model | Routes | Price per 1M tokens (in / out) |
 |---|---|---|
-| `gemini-3.8-flash` | Gemini | $0.75 / $3.75 |
-| `gemini-3.6-flash` | mock, then Gemini: the failover demo | $0.75 / $3.75 |
+| `gemini-3.1-flash-lite` | Gemini | $0.25 / $1.50 |
+| `gemini-3.5-flash-lite` | mock, then Gemini: the failover demo | $0.30 / $2.50 |
 | `mock-fast` | mock, then mock-secondary: free load tests | $0.01 / $0.02 |
 
 Tollgate sends the model name to the provider unchanged, so the models that
 reach Gemini carry Gemini model IDs. The prices are Google's paid list prices
-through 2026-12-31; they double on 2027-01-01, so update the file then. Google
-bills its free tier $0, but Tollgate still meters every request at list price.
+(standard tier, December 2026). Google bills its free tier $0, but Tollgate still
+meters every request at list price.
 
 ## 1. Launch the instance
 
@@ -137,9 +137,9 @@ It creates:
 
   | Tenant | Login | Limits | Models |
   |---|---|---|---|
-  | `rahul` | `rahul@tollgate.demo` | 20 rpm, 20k tpm, $0.05/month | `gemini-3.8-flash`, `gemini-3.6-flash` |
+  | `rahul` | `rahul@tollgate.demo` | 20 rpm, 20k tpm, $0.05/month | `gemini-3.1-flash-lite`, `gemini-3.5-flash-lite` |
   | `priya` | `priya@tollgate.demo` | 60 rpm, $1/month | all |
-  | `aman` | `aman@tollgate.demo` | 5 rpm, no budget | `mock-fast`, `gemini-3.6-flash` |
+  | `aman` | `aman@tollgate.demo` | 5 rpm, no budget | `mock-fast`, `gemini-3.5-flash-lite` |
 
 It prints each new password and one API key per tenant **once**, so copy them
 now. To choose the passwords yourself, pass `--admin-password ...` and
@@ -159,12 +159,12 @@ KEY=tg_live_...                  # rahul's key from seed_demo.py
 
 curl -i https://$DOMAIN/v1/chat/completions \
   -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
-  -d '{"model": "gemini-3.8-flash", "messages": [{"role": "user", "content": "Say hello in five words."}]}'
+  -d '{"model": "gemini-3.1-flash-lite", "messages": [{"role": "user", "content": "Say hello in five words."}]}'
 
 # Streamed: chunks arrive as Gemini sends them.
 curl -N https://$DOMAIN/v1/chat/completions \
   -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
-  -d '{"model": "gemini-3.8-flash", "stream": true, "stream_options": {"include_usage": true}, "messages": [{"role": "user", "content": "Count to ten."}]}'
+  -d '{"model": "gemini-3.1-flash-lite", "stream": true, "stream_options": {"include_usage": true}, "messages": [{"role": "user", "content": "Count to ten."}]}'
 ```
 
 Any OpenAI SDK works with `base_url="https://3-110-20-5.sslip.io/v1"` and the
@@ -180,7 +180,7 @@ docker compose exec gateway python scripts/demo_failover.py status   # breakers,
 docker compose exec gateway python scripts/demo_failover.py down     # mock fails every request
 ```
 
-Now send `gemini-3.6-flash` (rahul's or aman's key). With the mock up,
+Now send `gemini-3.5-flash-lite` (rahul's or aman's key). With the mock up,
 `X-Tollgate-Provider: mock` answers; with it down, the same request comes back
 `X-Tollgate-Provider: gemini`. After 3 failed attempts in 30 s, `status` shows
 the mock's breaker `open`, and requests skip it entirely.

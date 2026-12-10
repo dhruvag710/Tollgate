@@ -38,8 +38,8 @@ ADMIN_EMAIL = "admin@tollgate.demo"
 DOMAIN = "tollgate.demo"
 
 # Model names as in config/providers.demo.yaml.
-GEMINI = "gemini-3.8-flash"  # Gemini only
-FAILOVER = "gemini-3.6-flash"  # mock first, then Gemini
+GEMINI = "gemini-3.1-flash-lite"  # Gemini only
+FAILOVER = "gemini-3.5-flash-lite"  # mock first, then Gemini
 MOCK = "mock-fast"  # the mocks only, free
 
 

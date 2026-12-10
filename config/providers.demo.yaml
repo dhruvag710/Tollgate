@@ -5,21 +5,21 @@
 # Tollgate sends the client's `model` upstream unchanged (models here have no
 # upstream-name mapping), so every model that can reach Gemini is named with a
 # Gemini model ID:
-#   gemini-3.8-flash  -> Gemini only: the real-traffic model.
-#   gemini-3.6-flash  -> mock first, then Gemini: the failover demo. With the
-#                        mock up it answers; `scripts/demo_failover.py down`
-#                        makes it fail, and the same request is served by Gemini
-#                        (X-Tollgate-Provider: gemini). A second Gemini Flash
-#                        model at the same price, because one model ID can only
-#                        have one list of routes.
-#   mock-fast         -> the two mocks only: free, for load tests.
+#   gemini-3.1-flash-lite -> Gemini only: the real-traffic model.
+#   gemini-3.5-flash-lite -> mock first, then Gemini: the failover demo. With
+#                            the mock up it answers; `scripts/demo_failover.py
+#                            down` makes it fail, and the same request is
+#                            served by Gemini (X-Tollgate-Provider: gemini). A
+#                            second Gemini model, because one model ID can only
+#                            have one list of routes.
+#   mock-fast             -> the two mocks only: free, for load tests.
 #
 # Prices are USD per 1M tokens, Google's paid-tier list prices (standard, not
-# batch; output includes thinking tokens) for gemini-3.8-flash and
-# gemini-3.6-flash, as published on 2026-12-10: $0.75 in / $3.75 out through
-# 2026-12-31, and $1.50 / $7.50 from 2027-01-01 (update these then). Google
-# bills the free tier $0; Tollgate meters every request at list price anyway,
-# so budgets and costs mean what they would on a paid key.
+# batch; text input; output includes thinking tokens), as published on
+# 2026-12-11: gemini-3.1-flash-lite $0.25 in / $1.50 out, gemini-3.5-flash-lite
+# $0.30 in / $2.50 out. Google bills the free tier $0; Tollgate meters every
+# request at list price anyway, so budgets and costs mean what they would on a
+# paid key.
 providers:
   - name: gemini
     type: openai_compat
@@ -41,12 +41,12 @@ providers:
     base_url: http://mock_provider_secondary:8001/v1
 
 models:
-  gemini-3.8-flash:
+  gemini-3.1-flash-lite:
     routes: [gemini]
-    price_per_1m: {input: 0.75, output: 3.75}
-  gemini-3.6-flash:
+    price_per_1m: {input: 0.25, output: 1.50}
+  gemini-3.5-flash-lite:
     routes: [mock, gemini]
-    price_per_1m: {input: 0.75, output: 3.75}
+    price_per_1m: {input: 0.30, output: 2.50}
   mock-fast:
     routes: [mock, mock-secondary]
     price_per_1m: {input: 0.01, output: 0.02}
